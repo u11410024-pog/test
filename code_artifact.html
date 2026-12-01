@@ -1,0 +1,2257 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>地生系專題與實習評分系統</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 載入 Google Fonts Noto Sans TC 與 Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- 載入 FontAwesome 圖示庫 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- 載入 SortableJS 以實現流暢的電腦滑鼠與手機觸控拖曳排序 -->
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+            background-color: #f8fafc;
+            color: #1e293b;
+        }
+        /* 拖曳時的視覺回饋樣式 */
+        .sortable-ghost {
+            opacity: 0.4;
+            background-color: #e0e7ff !important;
+            border: 2px dashed #6366f1 !important;
+        }
+        .sortable-drag {
+            cursor: grabbing !important;
+            box-shadow: 0 10px 25px -5px rgba(79, 70, 229, 0.25), 0 8px 10px -6px rgba(79, 70, 229, 0.1) !important;
+            transform: scale(1.02);
+            z-index: 50;
+        }
+        .drag-handle {
+            touch-action: none; /* 防止手機拖曳時觸發頁面捲動 */
+            cursor: grab;
+        }
+        .drag-handle:active {
+            cursor: grabbing;
+        }
+        /* 自訂捲軸美化 */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        /* 專屬列印樣式：列印成績單時隱藏導覽列、按鈕與多餘背景 */
+        @media print {
+            body {
+                background-color: #ffffff !important;
+            }
+            header, aside, #toast-container, #custom-modal, .no-print {
+                display: none !important;
+            }
+            main {
+                max-width: 100% !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+            .print-only-header {
+                display: block !important;
+            }
+            .shadow-xs, .shadow-sm {
+                box-shadow: none !important;
+            }
+            table {
+                border: 1px solid #cbd5e1 !important;
+            }
+            th, td {
+                border-bottom: 1px solid #cbd5e1 !important;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- 頂部導覽列 -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-200">
+                    <i class="fa-solid fa-ranking-star text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-lg sm:text-xl text-slate-800 tracking-tight">地生系專題與實習評分系統</h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">多表單管理 · 權重自動加權 · 滑動排序與分數評量</p>
+                </div>
+            </div>
+
+            <!-- 視角切換與後台鎖定控制區 (當處於作答者專用連結時會自動隱藏此區塊) -->
+            <div id="mode-switcher-container" class="flex items-center gap-2">
+                <button id="btn-lock-editor" onclick="lockEditorSession()" class="hidden px-2.5 py-1.5 rounded-xl text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 transition-colors items-center gap-1" title="鎖定後台防止他人操作">
+                    <i class="fa-solid fa-lock"></i>
+                    <span class="hidden sm:inline">鎖定後台</span>
+                </button>
+                <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                    <button id="btn-mode-editor" onclick="switchMode('editor')" class="px-3 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-1.5 bg-white text-indigo-600 shadow-sm">
+                        <i class="fa-solid fa-sliders"></i>
+                        <span>編輯者後台</span>
+                    </button>
+                    <button id="btn-mode-respond" onclick="switchMode('respond')" class="px-3 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-1.5 text-slate-600 hover:text-slate-900">
+                        <i class="fa-solid fa-pen-to-square"></i>
+                        <span>預覽作答畫面</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 編輯者後台密碼驗證鎖定畫面 (防止未授權存取或竄改) -->
+    <div id="editor-auth-gate" class="hidden flex-1 items-center justify-center p-4 bg-slate-50">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-lg border border-slate-200 text-center space-y-5">
+            <div class="w-16 h-16 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-2xl mx-auto border border-indigo-100">
+                <i class="fa-solid fa-shield-halved"></i>
+            </div>
+            <div>
+                <h2 class="text-xl font-bold text-slate-900">編輯者後台安全驗證</h2>
+                <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">
+                    為防止評分設定與成績遭未授權人員竄改或盜用，請輸入編輯者管理密碼以解鎖後台。
+                </p>
+            </div>
+            <form onsubmit="verifyEditorPassword(event)" class="space-y-4 text-left">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">管理密碼</label>
+                    <div class="relative">
+                        <input type="password" id="editor-gate-password" required placeholder="請輸入管理密碼..."
+                            class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+                    </div>
+                </div>
+                <button type="submit" class="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm rounded-xl shadow-sm transition-all flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-unlock-keyhole"></i>
+                    <span>驗證並進入編輯者後台</span>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- 全域載入中提示 -->
+    <div id="loading-overlay" class="fixed inset-0 bg-white/80 backdrop-blur-sm z-50 flex flex-col items-center justify-center">
+        <div class="w-12 h-12 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin mb-3"></div>
+        <p class="text-slate-600 font-medium">正在同步雲端評分表單資料...</p>
+    </div>
+
+    <!-- 自訂 Toast 通知訊息容器 -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- 自訂確認對話框 Modal (取代原生 confirm/alert) -->
+    <div id="custom-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-100 transform transition-all">
+            <div class="flex items-center gap-3 mb-3">
+                <div id="modal-icon" class="w-10 h-10 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center text-lg">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                </div>
+                <h3 id="modal-title" class="text-lg font-bold text-slate-800">確認操作</h3>
+            </div>
+            <p id="modal-message" class="text-slate-600 text-sm leading-relaxed mb-6">確定要執行此動作嗎？</p>
+            <div class="flex justify-end gap-3">
+                <button id="modal-cancel" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors">取消</button>
+                <button id="modal-confirm" class="px-4 py-2 rounded-xl text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 transition-colors shadow-sm">確定</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 視角一：編輯者後台 (EDITOR DASHBOARD)                                    -->
+    <!-- ===================================================================== -->
+    <main id="view-editor" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- 左側欄：多表單管理清單 -->
+            <aside class="lg:col-span-3 flex flex-col gap-4">
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="font-bold text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-folder-open text-indigo-600"></i>
+                            <span>評分表單列表</span>
+                        </h2>
+                        <button onclick="createNewForm()" class="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-lg transition-colors flex items-center gap-1 shadow-xs">
+                            <i class="fa-solid fa-plus"></i>
+                            <span>新增表單</span>
+                        </button>
+                    </div>
+                    <p class="text-xs text-slate-500 mb-3">點擊切換不同場次或組別的評分表單</p>
+                    
+                    <!-- 表單清單動態渲染區 -->
+                    <div id="form-list-container" class="flex flex-col gap-2 max-h-[60vh] overflow-y-auto pr-1">
+                        <!-- 由 JS 渲染 -->
+                    </div>
+                </div>
+
+                <!-- 系統說明小卡片 -->
+                <div class="bg-indigo-50/70 rounded-2xl border border-indigo-100 p-4 text-xs text-indigo-900 space-y-2">
+                    <div class="font-bold flex items-center gap-1.5 text-indigo-700">
+                        <i class="fa-solid fa-circle-info"></i>
+                        <span>計分與權重邏輯說明</span>
+                    </div>
+                    <p class="leading-relaxed text-indigo-800/80">
+                        若共有 <span class="font-bold">N</span> 位學生，單一評審給予第 <span class="font-bold">1</span> 名得 <span class="font-bold">N</span> 分，第 2 名得 <span class="font-bold">N-1</span> 分... 最後一名得 1 分（並標準化為百分制 100 分基準），再乘上設定的四大項實際權重計算總分。
+                    </p>
+                </div>
+            </aside>
+
+            <!-- 右側主區域：表單設定與即時成績排序 -->
+            <section class="lg:col-span-9 flex flex-col gap-6">
+                
+                <!-- 頂部：當前表單名稱與專屬分享連結 -->
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs no-print">
+                    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+                        <div class="flex-1">
+                            <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">當前編輯表單名稱</label>
+                            <div class="flex items-center gap-2">
+                                <input type="text" id="editor-form-title" placeholder="例如：115學年度地生系專題初賽" 
+                                    class="w-full text-xl font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all">
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button onclick="saveCurrentForm()" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-xl transition-all flex items-center gap-2 shadow-sm">
+                                <i class="fa-solid fa-floppy-disk"></i>
+                                <span>儲存表單設定</span>
+                            </button>
+                            <button onclick="confirmDeleteCurrentForm()" class="px-3 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-600 text-sm font-medium rounded-xl transition-colors" title="刪除此表單">
+                                <i class="fa-solid fa-trash-can"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 獨立連結分享區與防盜安全密碼設定 -->
+                    <div class="pt-4 space-y-4">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
+                                <div class="flex items-center justify-between mb-1.5">
+                                    <span class="text-xs font-bold text-indigo-700 flex items-center gap-1.5">
+                                        <i class="fa-solid fa-share-nodes"></i> 作答者專用連結 (完全隱藏後台)
+                                    </span>
+                                    <span class="text-[11px] bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full font-medium">純作答視角</span>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <input type="text" id="share-respondent-url" readonly class="w-full text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-600 select-all">
+                                    <button onclick="copyLink('share-respondent-url', '已複製「作答者專用連結」！作答者開啟將看不到後台系統')" class="shrink-0 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-lg transition-colors flex items-center gap-1">
+                                        <i class="fa-regular fa-copy"></i> 複製
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
+                                <div class="flex items-center justify-between mb-1.5">
+                                    <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                                        <i class="fa-solid fa-key"></i> 編輯者管理連結 (需密碼驗證)
+                                    </span>
+                                    <span class="text-[11px] bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full font-medium">受密碼保護</span>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <input type="text" id="share-editor-url" readonly class="w-full text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-600 select-all">
+                                    <button onclick="copyLink('share-editor-url', '已複製「編輯者連結」！')" class="shrink-0 px-3 py-1.5 bg-slate-700 hover:bg-slate-800 text-white text-xs font-medium rounded-lg transition-colors flex items-center gap-1">
+                                        <i class="fa-regular fa-copy"></i> 複製
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 後台管理密碼變更列 -->
+                        <div class="bg-amber-50/70 border border-amber-200/80 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div class="flex items-center gap-2 text-xs text-amber-900">
+                                <i class="fa-solid fa-shield-halved text-amber-600 text-sm"></i>
+                                <span><strong>防盜安全設定：</strong>修改編輯者後台解鎖密碼（雲端同步生效）</span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <input type="text" id="editor-admin-password-input" placeholder="設定新管理密碼..."
+                                    class="w-36 bg-white border border-amber-300 rounded-lg px-2.5 py-1 text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500">
+                                <button type="button" onclick="updateAdminPassword()" class="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-lg transition-colors shrink-0">
+                                    更新密碼
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 編輯者功能分頁籤 -->
+                <div class="flex border-b border-slate-200 gap-6 px-2 no-print">
+                    <button id="tab-btn-settings" onclick="switchEditorTab('settings')" class="pb-3 text-sm font-bold border-b-2 border-indigo-600 text-indigo-600 flex items-center gap-2 transition-colors">
+                        <i class="fa-solid fa-gear"></i>
+                        <span>1. 評分方式、佔比與名單設定</span>
+                    </button>
+                    <button id="tab-btn-results" onclick="switchEditorTab('results')" class="pb-3 text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition-colors">
+                        <i class="fa-solid fa-trophy"></i>
+                        <span>2. 目前成績排序與匯出列印</span>
+                        <span id="submission-count-badge" class="bg-indigo-100 text-indigo-700 text-xs px-2 py-0.5 rounded-full">0</span>
+                    </button>
+                </div>
+
+                <!-- 分頁一：表單詳細設定 (評分模式 + 6大佔比 + 學生名單 + 截止日期) -->
+                <div id="editor-tab-settings" class="space-y-6">
+
+                    <!-- 新增：作答者評分方式選擇卡片 (滑動名次排序 vs 直接輸入分數) -->
+                    <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs">
+                        <h3 class="text-base font-bold text-slate-800 flex items-center gap-2 mb-1">
+                            <i class="fa-solid fa-sliders text-indigo-600"></i>
+                            <span>作答者評分方式設定</span>
+                        </h3>
+                        <p class="text-xs text-slate-500 mb-4">選擇老師與學生在填寫此表單時，是要用「上下滑動排定名次」或是「直接輸入 0~100 分數」：</p>
+                        
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <label class="cursor-pointer">
+                                <input type="radio" name="editor-eval-type" value="ranking" class="peer sr-only" checked>
+                                <div class="p-4 rounded-xl border-2 border-slate-200 bg-slate-50/50 peer-checked:border-indigo-600 peer-checked:bg-indigo-50/60 transition-all flex items-start gap-3">
+                                    <div class="w-10 h-10 rounded-lg bg-indigo-100 text-indigo-600 flex items-center justify-center text-lg shrink-0 mt-0.5">
+                                        <i class="fa-solid fa-up-down"></i>
+                                    </div>
+                                    <div>
+                                        <div class="font-bold text-sm text-slate-800">模式 A：滑動名次排序（上拉下拉）</div>
+                                        <div class="text-xs text-slate-500 mt-1 leading-relaxed">作答者拖曳學生卡片排出第 1 名至最後一名，系統自動依名次換算百分制得分。</div>
+                                    </div>
+                                </div>
+                            </label>
+
+                            <label class="cursor-pointer">
+                                <input type="radio" name="editor-eval-type" value="score" class="peer sr-only">
+                                <div class="p-4 rounded-xl border-2 border-slate-200 bg-slate-50/50 peer-checked:border-emerald-600 peer-checked:bg-emerald-50/60 transition-all flex items-start gap-3">
+                                    <div class="w-10 h-10 rounded-lg bg-emerald-100 text-emerald-600 flex items-center justify-center text-lg shrink-0 mt-0.5">
+                                        <i class="fa-solid fa-hashtag"></i>
+                                    </div>
+                                    <div>
+                                        <div class="font-bold text-sm text-slate-800">模式 B：直接 Key 成績（0 ~ 100 分）</div>
+                                        <div class="text-xs text-slate-500 mt-1 leading-relaxed">作答者直接為每位學生的「海報」與「口頭」輸入具體分數（滿分 100 分）。</div>
+                                    </div>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+                    
+                    <!-- 6大成績佔比設定卡片 -->
+                    <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                            <div>
+                                <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                                    <i class="fa-solid fa-chart-pie text-indigo-600"></i>
+                                    <span>成績佔比設定（共 6 個佔比欄位）</span>
+                                </h3>
+                                <p class="text-xs text-slate-500 mt-0.5">先設定「老師 vs 學生」總佔比，再分別設定兩者內部的「海報 vs 口頭」佔比。</p>
+                            </div>
+                            <div id="weight-validation-status" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                <i class="fa-solid fa-circle-check mr-1"></i> 權重總和正確 (100%)
+                            </div>
+                        </div>
+
+                        <!-- 結構化 6 個佔比輸入框 -->
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                            <!-- 老師端 3 個佔比 -->
+                            <div class="bg-indigo-50/40 border border-indigo-100 rounded-xl p-4 space-y-3">
+                                <div class="flex items-center justify-between">
+                                    <span class="font-bold text-sm text-indigo-900 flex items-center gap-1.5">
+                                        <i class="fa-solid fa-chalkboard-user text-indigo-600"></i> 老師評分區塊
+                                    </span>
+                                    <span class="text-xs text-indigo-600 font-medium">欄位 1 ~ 3</span>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 mb-1">1. 老師總佔比 (%)</label>
+                                    <div class="relative">
+                                        <input type="number" id="w-teacher-total" min="0" max="100" value="60" oninput="recalculateWeights()"
+                                            class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm font-bold text-indigo-700 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                                        <span class="absolute right-3 top-2 text-slate-400 text-sm">%</span>
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-2 gap-3 pt-1">
+                                    <div>
+                                        <label class="block text-xs font-medium text-slate-600 mb-1">2. 老師 - 海報佔比 (%)</label>
+                                        <div class="relative">
+                                            <input type="number" id="w-teacher-poster" min="0" max="100" value="40" oninput="recalculateWeights()"
+                                                class="w-full bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-sm font-semibold text-slate-800 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                                            <span class="absolute right-2.5 top-1.5 text-slate-400 text-xs">%</span>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-medium text-slate-600 mb-1">3. 老師 - 口頭佔比 (%)</label>
+                                        <div class="relative">
+                                            <input type="number" id="w-teacher-oral" min="0" max="100" value="60" oninput="recalculateWeights()"
+                                                class="w-full bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-sm font-semibold text-slate-800 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                                            <span class="absolute right-2.5 top-1.5 text-slate-400 text-xs">%</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="text-[11px] text-indigo-700 bg-white/80 px-2.5 py-1.5 rounded-lg border border-indigo-100 flex justify-between">
+                                    <span>老師海報實佔：<strong id="eff-teacher-poster">24.0%</strong></span>
+                                    <span>老師口頭實佔：<strong id="eff-teacher-oral">36.0%</strong></span>
+                                </div>
+                            </div>
+
+                            <!-- 學生端 3 個佔比 -->
+                            <div class="bg-emerald-50/40 border border-emerald-100 rounded-xl p-4 space-y-3">
+                                <div class="flex items-center justify-between">
+                                    <span class="font-bold text-sm text-emerald-900 flex items-center gap-1.5">
+                                        <i class="fa-solid fa-user-graduate text-emerald-600"></i> 學生互評區塊
+                                    </span>
+                                    <span class="text-xs text-emerald-600 font-medium">欄位 4 ~ 6</span>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 mb-1">4. 學生總佔比 (%)</label>
+                                    <div class="relative">
+                                        <input type="number" id="w-student-total" min="0" max="100" value="40" oninput="recalculateWeights()"
+                                            class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm font-bold text-emerald-700 focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                                        <span class="absolute right-3 top-2 text-slate-400 text-sm">%</span>
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-2 gap-3 pt-1">
+                                    <div>
+                                        <label class="block text-xs font-medium text-slate-600 mb-1">5. 學生 - 海報佔比 (%)</label>
+                                        <div class="relative">
+                                            <input type="number" id="w-student-poster" min="0" max="100" value="50" oninput="recalculateWeights()"
+                                                class="w-full bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-sm font-semibold text-slate-800 focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                                            <span class="absolute right-2.5 top-1.5 text-slate-400 text-xs">%</span>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-medium text-slate-600 mb-1">6. 學生 - 口頭佔比 (%)</label>
+                                        <div class="relative">
+                                            <input type="number" id="w-student-oral" min="0" max="100" value="50" oninput="recalculateWeights()"
+                                                class="w-full bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-sm font-semibold text-slate-800 focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                                            <span class="absolute right-2.5 top-1.5 text-slate-400 text-xs">%</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="text-[11px] text-emerald-700 bg-white/80 px-2.5 py-1.5 rounded-lg border border-emerald-100 flex justify-between">
+                                    <span>學生海報實佔：<strong id="eff-student-poster">20.0%</strong></span>
+                                    <span>學生口頭實佔：<strong id="eff-student-oral">20.0%</strong></span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 學生名單管理 & 截止時間設定 -->
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-6">
+                        
+                        <!-- 動態受評學生名單 (佔 7 欄) -->
+                        <div class="md:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs flex flex-col">
+                            <div class="flex items-center justify-between mb-3">
+                                <div>
+                                    <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                                        <i class="fa-solid fa-users text-indigo-600"></i>
+                                        <span>受評學生名單（自動拆分為獨立輸入框）</span>
+                                    </h3>
+                                    <p class="text-xs text-slate-500">可直接貼上一整串名單（支援換行、空白、逗號、頓號分隔），系統會自動切成多個獨立框框</p>
+                                </div>
+                                <span id="student-count-pill" class="bg-indigo-100 text-indigo-700 text-xs font-bold px-2.5 py-1 rounded-full shrink-0">0 位學生</span>
+                            </div>
+
+                            <!-- 智慧貼上整串名單區 (預設展開，方便直接貼上一大串名字) -->
+                            <div class="mb-4 p-3.5 bg-indigo-50/50 rounded-xl border border-indigo-100 space-y-2.5">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs font-bold text-indigo-800 flex items-center gap-1.5">
+                                        <i class="fa-solid fa-wand-magic-sparkles"></i> 直接貼上一整串學生姓名（自動切分框框）
+                                    </span>
+                                    <button type="button" onclick="clearAllStudents()" class="text-[11px] text-rose-600 hover:text-rose-800 font-medium">
+                                        清空全部框框
+                                    </button>
+                                </div>
+                                <textarea id="batch-students-textarea" rows="3" placeholder="請直接貼上一大串名字，例如：&#10;王小明、李小華、陳大文 林佳穎 張宇軒&#10;或每行一位貼上..."
+                                    class="w-full text-sm bg-white border border-indigo-200 rounded-xl p-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <div class="flex items-center gap-2">
+                                        <button type="button" onclick="parseAndSplitStudents(false)" class="px-3.5 py-1.5 text-xs bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700 transition-colors flex items-center gap-1 shadow-2xs">
+                                            <i class="fa-solid fa-table-cells"></i> 自動拆分成下方框框 (追加)
+                                        </button>
+                                        <button type="button" onclick="parseAndSplitStudents(true)" class="px-3 py-1.5 text-xs bg-white border border-indigo-200 text-indigo-700 font-bold rounded-lg hover:bg-indigo-50 transition-colors">
+                                            覆蓋現有名單
+                                        </button>
+                                    </div>
+                                    <button type="button" onclick="addEmptyStudentBox()" class="px-3 py-1.5 text-xs bg-slate-800 text-white font-bold rounded-lg hover:bg-slate-900 transition-colors flex items-center gap-1">
+                                        <i class="fa-solid fa-plus"></i> 新增 1 個空白框
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- 多個獨立學生姓名框框容器 (網格排列，每位學生各自一個獨立輸入框) -->
+                            <div id="editor-student-list" class="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-80 overflow-y-auto pr-1">
+                                <!-- 由 JS 動態生成多個獨立框框 -->
+                            </div>
+                        </div>
+
+                        <!-- 截止日期與時間設定 (佔 5 欄) -->
+                        <div class="md:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs flex flex-col justify-between">
+                            <div>
+                                <h3 class="text-base font-bold text-slate-800 flex items-center gap-2 mb-1">
+                                    <i class="fa-solid fa-clock text-indigo-600"></i>
+                                    <span>截止日期與時間</span>
+                                </h3>
+                                <p class="text-xs text-slate-500 mb-4">超過此時間後，作答者連結將自動鎖定並顯示「已截止」。</p>
+                                
+                                <label class="block text-xs font-semibold text-slate-700 mb-1.5">設定截止時間</label>
+                                <input type="datetime-local" id="editor-deadline" 
+                                    class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white mb-4">
+
+                                <div id="editor-deadline-preview" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+                                    <!-- 動態顯示狀態 -->
+                                </div>
+                            </div>
+
+                            <div class="pt-6 mt-6 border-t border-slate-100">
+                                <button onclick="saveCurrentForm()" class="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm rounded-xl shadow-sm transition-all flex items-center justify-center gap-2">
+                                    <i class="fa-solid fa-check-circle"></i>
+                                    <span>儲存所有變更並生效</span>
+                                </button>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+                <!-- 分頁二：即時成績排序與作答紀錄看板 (LEADERBOARD) -->
+                <div id="editor-tab-results" class="hidden space-y-6">
+
+                    <!-- 專屬列印標題區 (平時隱藏，列印時顯示) -->
+                    <div class="hidden print-only-header border-b-2 border-slate-800 pb-4 mb-4">
+                        <h1 class="text-2xl font-bold text-slate-900">地生系專題與實習評分系統 — 最終總成績排序報表</h1>
+                        <div class="flex justify-between text-sm text-slate-700 mt-2">
+                            <span id="print-form-title">表單名稱：--</span>
+                            <span id="print-timestamp">列印時間：--</span>
+                        </div>
+                    </div>
+
+                    <!-- 醒目獨立區塊：最終成績輸出與列印專區 -->
+                    <div class="bg-gradient-to-r from-indigo-600 to-indigo-800 rounded-2xl p-5 sm:p-6 text-white shadow-md flex flex-col md:flex-row items-start md:items-center justify-between gap-4 no-print">
+                        <div class="space-y-1">
+                            <div class="flex items-center gap-2">
+                                <span class="px-2.5 py-0.5 bg-white/20 rounded-full text-xs font-bold tracking-wide">FINAL REPORT</span>
+                                <h3 class="text-lg font-bold">最終成績輸出與正式報表列印</h3>
+                            </div>
+                            <p class="text-xs text-indigo-100 leading-relaxed">
+                                系統已依設定權重自動結算所有評分，您可直接列印紙本簽核單、另存 PDF 或下載 Excel 成績總表。
+                            </p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2.5 w-full md:w-auto shrink-0">
+                            <button onclick="printResultsReport()" class="flex-1 md:flex-initial py-2.5 px-4 bg-white text-indigo-700 hover:bg-indigo-50 text-xs sm:text-sm font-bold rounded-xl transition-all flex items-center justify-center gap-2 shadow-sm">
+                                <i class="fa-solid fa-print text-base"></i>
+                                <span>列印最終成績單 / 存PDF</span>
+                            </button>
+                            <button onclick="exportResultsCSV()" class="flex-1 md:flex-initial py-2.5 px-4 bg-emerald-500 hover:bg-emerald-600 text-white text-xs sm:text-sm font-bold rounded-xl transition-all flex items-center justify-center gap-2 shadow-sm">
+                                <i class="fa-solid fa-file-excel text-base"></i>
+                                <span>匯出 Excel (CSV)</span>
+                            </button>
+                            <button onclick="copyFinalScoresTable()" class="py-2.5 px-3.5 bg-indigo-950/50 hover:bg-indigo-950/70 text-white border border-white/20 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5" title="複製純文字成績表貼到 Line 或 Word">
+                                <i class="fa-regular fa-copy"></i>
+                                <span>複製成績</span>
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <!-- 統計摘要卡片列 -->
+                    <div class="grid grid-cols-3 gap-4">
+                        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+                            <div class="text-xs text-slate-500 font-medium">總作答人數</div>
+                            <div id="stat-total-votes" class="text-2xl font-bold text-slate-800 mt-1">0</div>
+                        </div>
+                        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+                            <div class="text-xs text-indigo-600 font-medium">老師評分份數</div>
+                            <div id="stat-teacher-votes" class="text-2xl font-bold text-indigo-700 mt-1">0</div>
+                        </div>
+                        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+                            <div class="text-xs text-emerald-600 font-medium">學生互評份數</div>
+                            <div id="stat-student-votes" class="text-2xl font-bold text-emerald-700 mt-1">0</div>
+                        </div>
+                    </div>
+
+                    <!-- 目前成績總排序表格 -->
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                        <div class="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div>
+                                <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                                    <i class="fa-solid fa-ranking-star text-amber-500"></i>
+                                    <span>目前成績即時總排序</span>
+                                </h3>
+                                <p id="leaderboard-mode-desc" class="text-xs text-slate-500 mt-0.5">依據設定的 6 大佔比自動加權計算（滿分 100 分制）</p>
+                            </div>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200">
+                                        <th class="py-3.5 px-4 font-bold text-center w-16">名次</th>
+                                        <th class="py-3.5 px-4 font-bold">學生姓名</th>
+                                        <th class="py-3.5 px-4 font-bold text-right text-indigo-700">老師海報<br><span id="th-w-tp" class="text-[10px] font-normal">(24%)</span></th>
+                                        <th class="py-3.5 px-4 font-bold text-right text-indigo-700">老師口頭<br><span id="th-w-to" class="text-[10px] font-normal">(36%)</span></th>
+                                        <th class="py-3.5 px-4 font-bold text-right text-emerald-700">學生海報<br><span id="th-w-sp" class="text-[10px] font-normal">(20%)</span></th>
+                                        <th class="py-3.5 px-4 font-bold text-right text-emerald-700">學生口頭<br><span id="th-w-so" class="text-[10px] font-normal">(20%)</span></th>
+                                        <th class="py-3.5 px-4 font-bold text-right bg-indigo-50/50 text-slate-900">加權總分</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="leaderboard-tbody" class="divide-y divide-slate-100 text-sm">
+                                    <!-- 由 JS 動態生成 -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- 專屬列印簽核欄 (平時隱藏，列印時顯示於成績單底部) -->
+                    <div class="hidden print-only-header pt-12 mt-8">
+                        <div class="grid grid-cols-3 gap-8 text-sm text-slate-800 font-medium">
+                            <div class="border-t border-slate-600 pt-2">承辦人簽章：</div>
+                            <div class="border-t border-slate-600 pt-2">指導教師簽章：</div>
+                            <div class="border-t border-slate-600 pt-2">系主任核章：</div>
+                        </div>
+                    </div>
+
+                    <!-- 個別作答者提交明細列表 -->
+                    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs no-print">
+                        <h3 class="text-base font-bold text-slate-800 mb-3 flex items-center gap-2">
+                            <i class="fa-solid fa-list-check text-indigo-600"></i>
+                            <span>已提交作答明細紀錄</span>
+                        </h3>
+                        <div id="submissions-detail-list" class="space-y-3">
+                            <!-- 由 JS 動態生成 -->
+                        </div>
+                    </div>
+
+                </div>
+
+            </section>
+        </div>
+    </main>
+
+
+    <!-- ===================================================================== -->
+    <!-- 視角二：作答者介面 (RESPONDENT FORM)                                   -->
+    <!-- ===================================================================== -->
+    <main id="view-respond" class="hidden flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+
+        <!-- 表單標題與截止倒數橫幅 -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs mb-6 relative overflow-hidden">
+            <div class="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-indigo-600 via-purple-600 to-emerald-500"></div>
+            <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                <div>
+                    <span id="resp-eval-badge" class="inline-block px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 mb-2">
+                        地生系專題與實習評分表
+                    </span>
+                    <h2 id="resp-form-title" class="text-2xl font-bold text-slate-900">載入中...</h2>
+                    <p id="resp-form-subtitle" class="text-sm text-slate-500 mt-1">請填寫您的身份與聯絡資訊，並完成海報與口頭評分。</p>
+                </div>
+                <div id="resp-deadline-badge" class="shrink-0 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-right">
+                    <div class="text-[11px] text-slate-500 font-medium">截止時間</div>
+                    <div id="resp-deadline-text" class="text-xs font-bold text-slate-800 mt-0.5">--</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 狀態 A：已截止鎖定畫面 -->
+        <div id="resp-expired-card" class="hidden bg-white rounded-2xl border border-rose-200 p-8 text-center shadow-xs">
+            <div class="w-16 h-16 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center text-2xl mx-auto mb-4">
+                <i class="fa-solid fa-lock"></i>
+            </div>
+            <h3 class="text-xl font-bold text-slate-900 mb-2">此評分表單已截止作答</h3>
+            <p class="text-sm text-slate-600 max-w-md mx-auto">
+                已超過系統設定的截止日期與時間，目前已鎖定無法再提交新的評分排序。如有疑問請聯繫活動主辦人或老師。
+            </p>
+        </div>
+
+        <!-- 狀態 B：正常作答表單區 -->
+        <form id="respondent-form" onsubmit="handleRespondentSubmit(event)" class="space-y-6">
+            
+            <!-- 步驟 1：基本資料填寫 -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-5">
+                <div class="flex items-center gap-2 border-b border-slate-100 pb-3">
+                    <span class="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center">1</span>
+                    <h3 class="font-bold text-base text-slate-800">填寫評分者基本資料</h3>
+                </div>
+
+                <!-- 身份單選卡片：老師 vs 學生 -->
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-2">您的身份 <span class="text-rose-500">*</span></label>
+                    <div class="grid grid-cols-2 gap-3">
+                        <label class="cursor-pointer">
+                            <input type="radio" name="resp-role" value="teacher" class="peer sr-only" required>
+                            <div class="p-4 rounded-xl border-2 border-slate-200 bg-slate-50/50 peer-checked:border-indigo-600 peer-checked:bg-indigo-50/60 transition-all flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-lg bg-indigo-100 text-indigo-600 flex items-center justify-center text-lg">
+                                    <i class="fa-solid fa-chalkboard-user"></i>
+                                </div>
+                                <div>
+                                    <div class="font-bold text-sm text-slate-800">我是老師</div>
+                                    <div class="text-[11px] text-slate-500">指導/評審教師</div>
+                                </div>
+                            </div>
+                        </label>
+
+                        <label class="cursor-pointer">
+                            <input type="radio" name="resp-role" value="student" class="peer sr-only" required>
+                            <div class="p-4 rounded-xl border-2 border-slate-200 bg-slate-50/50 peer-checked:border-emerald-600 peer-checked:bg-emerald-50/60 transition-all flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-lg bg-emerald-100 text-emerald-600 flex items-center justify-center text-lg">
+                                    <i class="fa-solid fa-user-graduate"></i>
+                                </div>
+                                <div>
+                                    <div class="font-bold text-sm text-slate-800">我是學生</div>
+                                    <div class="text-[11px] text-slate-500">修課/互評同學</div>
+                                </div>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- 填表人姓名與 Gmail -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label for="resp-name" class="block text-xs font-bold text-slate-700 mb-1.5">填表人姓名 <span class="text-rose-500">*</span></label>
+                        <input type="text" id="resp-name" required placeholder="請輸入您的真實姓名"
+                            class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+                    </div>
+                    <div>
+                        <label for="resp-email" class="block text-xs font-bold text-slate-700 mb-1.5">您的 Gmail 信箱 (每人限填一次，作為修改憑證) <span class="text-rose-500">*</span></label>
+                        <input type="email" id="resp-email" required placeholder="example@gmail.com"
+                            class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 編輯模式提示橫幅 (當作答者透過修改連結進入時顯示) -->
+            <div id="resp-edit-mode-banner" class="hidden bg-amber-50 border border-amber-300 rounded-2xl p-4 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5 text-amber-900 text-xs">
+                    <i class="fa-solid fa-pen-to-square text-amber-600 text-base"></i>
+                    <div>
+                        <div class="font-bold text-sm">您目前正在「修改已提交的評分表單」</div>
+                        <div class="text-amber-700 mt-0.5">送出後將會直接覆蓋更新您原本的評分紀錄，不會重複計算分數。</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 步驟 2：海報表現評分區 (依表單設定顯示「滑動名次排序」或「直接 Key 分數」) -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3 mb-4">
+                    <div class="flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center">2</span>
+                        <h3 id="resp-poster-section-title" class="font-bold text-base text-slate-800">海報表現名次排序</h3>
+                    </div>
+                    <span id="resp-poster-hint" class="text-xs text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-lg font-medium">
+                        <i class="fa-solid fa-up-down mr-1"></i> 按住右側握把上下滑動，或點箭頭調整名次
+                    </span>
+                </div>
+                
+                <p id="resp-poster-desc" class="text-xs text-slate-500 mb-3">最上方為 <strong class="text-indigo-600">第 1 名（最高分）</strong>，請依序排列所有學生：</p>
+
+                <!-- 海報可拖曳清單 (模式 A：滑拉排序) -->
+                <div id="sortable-poster-list" class="space-y-2.5">
+                    <!-- 由 JS 動態生成可拖曳卡片 -->
+                </div>
+
+                <!-- 海報直接輸入分數清單 (模式 B：直接 Key 成績) -->
+                <div id="score-input-poster-list" class="hidden space-y-2.5">
+                    <!-- 由 JS 動態生成分數輸入列 -->
+                </div>
+            </div>
+
+            <!-- 步驟 3：口頭報告評分區 (依表單設定顯示「滑動名次排序」或「直接 Key 分數」) -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3 mb-4">
+                    <div class="flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center">3</span>
+                        <h3 id="resp-oral-section-title" class="font-bold text-base text-slate-800">口頭報告名次排序</h3>
+                    </div>
+                    <span id="resp-oral-hint" class="text-xs text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg font-medium">
+                        <i class="fa-solid fa-up-down mr-1"></i> 按住右側握把上下滑動，或點箭頭調整名次
+                    </span>
+                </div>
+
+                <p id="resp-oral-desc" class="text-xs text-slate-500 mb-3">最上方為 <strong class="text-emerald-600">第 1 名（最高分）</strong>，請依序排列所有學生：</p>
+
+                <!-- 口頭可拖曳清單 (模式 A：滑拉排序) -->
+                <div id="sortable-oral-list" class="space-y-2.5">
+                    <!-- 由 JS 動態生成可拖曳卡片 -->
+                </div>
+
+                <!-- 口頭直接輸入分數清單 (模式 B：直接 Key 成績) -->
+                <div id="score-input-oral-list" class="hidden space-y-2.5">
+                    <!-- 由 JS 動態生成分數輸入列 -->
+                </div>
+            </div>
+
+            <!-- 送出按鈕區 -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div class="text-xs text-slate-500">
+                    每人每份表單限填一次；送出後系統將同步存檔並寄送通知。
+                </div>
+                <button type="submit" id="btn-submit-response" class="w-full sm:w-auto px-8 py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm rounded-xl shadow-md shadow-indigo-200 transition-all flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-paper-plane"></i>
+                    <span>送出評分</span>
+                </button>
+            </div>
+
+        </form>
+
+        <!-- 狀態 C：提交成功畫面 -->
+        <div id="resp-success-card" class="hidden bg-white rounded-2xl border border-emerald-200 p-8 sm:p-12 shadow-sm text-center space-y-6">
+            <div class="w-20 h-20 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center text-4xl mx-auto">
+                <i class="fa-solid fa-circle-check"></i>
+            </div>
+            <div class="space-y-2">
+                <h3 class="text-2xl sm:text-3xl font-bold text-slate-900">感謝您的填寫</h3>
+                <p class="text-base text-slate-600 font-medium">已寄送到您的 Mail</p>
+            </div>
+            <div class="pt-4">
+                <button type="button" id="btn-edit-submitted-form" onclick="editCurrentSubmittedForm()" class="px-8 py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl transition-all shadow-md shadow-indigo-200 inline-flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-pen-to-square"></i>
+                    <span>繼續編輯</span>
+                </button>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Firebase SDK 與應用程式核心邏輯 -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // =========================================================================
+        // 1. Firebase 初始化與環境變數設定 (遵循嚴格路徑與認證規範)
+        // =========================================================================
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'poster-oral-ranking-app';
+        let firebaseConfig = null;
+        try {
+            if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                firebaseConfig = JSON.parse(__firebase_config);
+            }
+        } catch (e) {
+            console.error("解析 Firebase 設定失敗:", e);
+        }
+
+        let app = null;
+        let auth = null;
+        let db = null;
+        let currentUser = null;
+        let isCloudReady = false;
+
+        // 全域狀態管理
+        let state = {
+            mode: 'editor', // 'editor' | 'respond'
+            isStrictRespondentLink: false, // 是否透過作答者專用連結進入 (徹底隱藏編輯者後台按鈕)
+            hasLockedFormId: false,
+            editingSubmissionId: null, // 若不為 null，代表目前作答者正在修改特定一筆已提交的表單
+            lastSubmittedRecord: null, // 暫存剛剛送出的紀錄供即時修改
+            forms: [],      // 所有評分表單陣列
+            submissions: [],// 所有作答提交紀錄陣列
+            activeFormId: null,
+            editingStudents: [], // 當前編輯器正在修改的學生名單
+            posterSortable: null,
+            oralSortable: null,
+            adminPassword: '3153', // 編輯者後台安全密碼
+            isEditorUnlocked: false
+        };
+
+        // 預設範例表單資料 (當雲端尚無資料時自動建立)
+        function createDefaultFormObject(id = 'form_' + Date.now(), title = '115學年度地生系專題與實習評分表') {
+            // 預設截止時間為 7 天後
+            const nextWeek = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+            const tzOffset = nextWeek.getTimezoneOffset() * 60000;
+            const localISOTime = (new Date(nextWeek - tzOffset)).toISOString().slice(0, 16);
+
+            return {
+                id: id,
+                title: title,
+                evalType: 'ranking', // 'ranking' (滑動名次排序) | 'score' (直接 Key 分數)
+                weights: {
+                    teacherTotal: 60,
+                    teacherPoster: 40,
+                    teacherOral: 60,
+                    studentTotal: 40,
+                    studentPoster: 50,
+                    studentOral: 50
+                },
+                students: ['第1組 - 王小明', '第2組 - 李小華', '第3組 - 陳大文', '第4組 - 林佳穎', '第5組 - 張宇軒'],
+                deadline: localISOTime,
+                createdAt: Date.now()
+            };
+        }
+
+        // 啟動應用程式
+        async function initApp() {
+            // 解析網址參數 (?mode=respond&formId=xxx&editSubId=xxx)
+            const urlParams = new URLSearchParams(window.location.search);
+            const paramMode = urlParams.get('mode');
+            const paramFormId = urlParams.get('formId');
+            const paramEditSubId = urlParams.get('editSubId');
+
+            if (paramMode === 'respond') {
+                state.mode = 'respond';
+                state.isStrictRespondentLink = true; // 鎖定為純作答者視角，徹底隱藏編輯者後台
+            } else {
+                state.mode = 'editor';
+                state.isStrictRespondentLink = false;
+            }
+            if (paramFormId) {
+                state.activeFormId = paramFormId;
+                state.hasLockedFormId = true;
+            }
+            if (paramEditSubId) {
+                state.editingSubmissionId = paramEditSubId;
+            }
+
+            // 檢查本機是否已通過當前工作階段密碼驗證
+            if (sessionStorage.getItem('gis_eval_unlocked') === 'true') {
+                state.isEditorUnlocked = true;
+            }
+
+            // 啟動作答者防複製與防檢視原始碼保護
+            setupAntiTheftProtection();
+
+            // 檢查是否有有效的 Firebase 設定
+            if (firebaseConfig && firebaseConfig.apiKey) {
+                try {
+                    app = initializeApp(firebaseConfig);
+                    auth = getAuth(app);
+                    db = getFirestore(app);
+
+                    // 規則 3：優先使用 Custom Token 登入，否則匿名登入
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+
+                    currentUser = auth.currentUser;
+                    isCloudReady = true;
+                    setupFirestoreListeners();
+                } catch (err) {
+                    console.error("Firebase 認證或連線失敗，切換至本機記憶體展示模式:", err);
+                    fallbackToMemoryMode();
+                }
+            } else {
+                fallbackToMemoryMode();
+            }
+        }
+
+        // 若無雲端環境時的備援初始化
+        function fallbackToMemoryMode() {
+            isCloudReady = false;
+            const defaultForm = createDefaultFormObject('demo_form_1');
+            state.forms = [defaultForm];
+            if (!state.activeFormId) state.activeFormId = defaultForm.id;
+            hideLoading();
+            renderAll();
+        }
+
+        // 監聽 Firestore 公開資料集合 (支援編輯者與作答者跨裝置即時同步)
+        function setupFirestoreListeners() {
+            if (!currentUser || !db) return;
+
+            // 規則 1：使用 /artifacts/{appId}/public/data/{collectionName}
+            const formsCol = collection(db, 'artifacts', appId, 'public', 'data', 'evaluation_forms');
+            const subsCol = collection(db, 'artifacts', appId, 'public', 'data', 'evaluation_submissions');
+            const securityDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'system_settings', 'security');
+
+            let formsLoaded = false;
+            let subsLoaded = false;
+
+            // 監聽系統安全密碼設定
+            onSnapshot(securityDocRef, (docSnap) => {
+                if (docSnap.exists() && docSnap.data().adminPassword) {
+                    state.adminPassword = docSnap.data().adminPassword;
+                }
+            });
+
+            // 監聽表單列表
+            onSnapshot(formsCol, async (snapshot) => {
+                const list = [];
+                snapshot.forEach((docSnap) => {
+                    list.push({ id: docSnap.id, ...docSnap.data() });
+                });
+                // 依建立時間排序
+                list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+
+                if (list.length === 0 && !formsLoaded) {
+                    // 若資料庫完全沒有表單，自動建立一份預設表單
+                    const initialForm = createDefaultFormObject('form_default_01');
+                    await saveFormToCloud(initialForm);
+                    return; // 等待下一次 snapshot 觸發
+                }
+
+                state.forms = list;
+                if (!state.activeFormId || !state.forms.find(f => f.id === state.activeFormId)) {
+                    state.activeFormId = state.forms[0]?.id || null;
+                }
+
+                formsLoaded = true;
+                if (formsLoaded && subsLoaded) hideLoading();
+                renderAll();
+            }, (error) => {
+                console.error("讀取表單失敗:", error);
+                showToast("讀取表單資料時發生錯誤", "error");
+                hideLoading();
+            });
+
+            // 監聽作答提交紀錄
+            onSnapshot(subsCol, (snapshot) => {
+                const list = [];
+                snapshot.forEach((docSnap) => {
+                    list.push({ id: docSnap.id, ...docSnap.data() });
+                });
+                list.sort((a, b) => (b.submittedAt || 0) - (a.submittedAt || 0));
+                state.submissions = list;
+
+                subsLoaded = true;
+                if (formsLoaded && subsLoaded) {
+                    hideLoading();
+                    if (state.mode === 'respond' && state.editingSubmissionId) {
+                        renderRespondentView();
+                    }
+                }
+                renderResultsDashboard();
+            }, (error) => {
+                console.error("讀取作答紀錄失敗:", error);
+                hideLoading();
+            });
+        }
+
+        // 雲端資料儲存與刪除函式 (支援新建與覆蓋更新同一筆 ID)
+        async function saveFormToCloud(formObj) {
+            const idx = state.forms.findIndex(f => f.id === formObj.id);
+            if (idx !== -1) state.forms[idx] = formObj;
+            else state.forms.push(formObj);
+
+            if (isCloudReady && currentUser && db) {
+                const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'evaluation_forms', formObj.id);
+                await setDoc(docRef, formObj);
+            }
+        }
+
+        async function deleteFormFromCloud(formId) {
+            state.forms = state.forms.filter(f => f.id !== formId);
+            if (state.activeFormId === formId) {
+                state.activeFormId = state.forms[0]?.id || null;
+            }
+            if (isCloudReady && currentUser && db) {
+                const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'evaluation_forms', formId);
+                await deleteDoc(docRef);
+            }
+            renderAll();
+        }
+
+        async function saveSubmissionToCloud(subObj) {
+            const idx = state.submissions.findIndex(s => s.id === subObj.id);
+            if (idx !== -1) state.submissions[idx] = subObj;
+            else state.submissions.unshift(subObj);
+
+            if (isCloudReady && currentUser && db) {
+                const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'evaluation_submissions', subObj.id);
+                await setDoc(docRef, subObj);
+            }
+        }
+
+        function hideLoading() {
+            const overlay = document.getElementById('loading-overlay');
+            if (overlay) overlay.classList.add('hidden');
+        }
+
+        // =========================================================================
+        // 3. 視角切換、後台密碼鎖與防盜保護機制
+        // =========================================================================
+        function setupAntiTheftProtection() {
+            // 防止透過右鍵檢視原始碼或複製網頁結構
+            document.addEventListener('contextmenu', (e) => {
+                if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
+                    e.preventDefault();
+                }
+            });
+            // 攔截常見檢視原始碼快捷鍵 (Ctrl+U, Ctrl+S, F12)
+            document.addEventListener('keydown', (e) => {
+                if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'u' || e.key.toLowerCase() === 's')) {
+                    e.preventDefault();
+                    showToast('系統已啟用防盜保護機制', 'warning');
+                }
+            });
+        }
+
+        window.verifyEditorPassword = function(e) {
+            e.preventDefault();
+            const inputEl = document.getElementById('editor-gate-password');
+            const val = inputEl ? inputEl.value.trim() : '';
+            if (val === state.adminPassword) {
+                state.isEditorUnlocked = true;
+                sessionStorage.setItem('gis_eval_unlocked', 'true');
+                inputEl.value = '';
+                showToast('密碼驗證成功，歡迎進入編輯者後台！', 'success');
+                renderAll();
+            } else {
+                showToast('管理密碼錯誤，無法進入後台！', 'error');
+                inputEl.value = '';
+                inputEl.focus();
+            }
+        };
+
+        window.lockEditorSession = function() {
+            state.isEditorUnlocked = false;
+            sessionStorage.removeItem('gis_eval_unlocked');
+            showToast('已鎖定編輯者後台', 'info');
+            renderAll();
+        };
+
+        window.updateAdminPassword = async function() {
+            const inputEl = document.getElementById('editor-admin-password-input');
+            const newPwd = inputEl ? inputEl.value.trim() : '';
+            if (!newPwd || newPwd.length < 4) {
+                showToast('新密碼長度至少需 4 個字元！', 'warning');
+                return;
+            }
+            state.adminPassword = newPwd;
+            if (isCloudReady && currentUser && db) {
+                const securityDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'system_settings', 'security');
+                await setDoc(securityDocRef, { adminPassword: newPwd, updatedAt: Date.now() });
+            }
+            inputEl.value = '';
+            showToast('編輯者管理密碼已更新！下次登入需使用新密碼。', 'success');
+        };
+
+        window.switchMode = function(newMode) {
+            // 若是透過作答者專用連結進入，禁止切換回編輯者模式
+            if (state.isStrictRespondentLink && newMode === 'editor') {
+                return;
+            }
+            state.mode = newMode;
+            // 更新網址參數而不重新整理頁面
+            try {
+                const url = new URL(window.location.href);
+                url.searchParams.set('mode', newMode);
+                if (state.activeFormId) url.searchParams.set('formId', state.activeFormId);
+                window.history.replaceState({}, '', url.toString());
+            } catch (e) {}
+
+            renderAll();
+        };
+
+        function updateModeUI() {
+            const switcherContainer = document.getElementById('mode-switcher-container');
+            const btnLock = document.getElementById('btn-lock-editor');
+            const btnEditor = document.getElementById('btn-mode-editor');
+            const btnRespond = document.getElementById('btn-mode-respond');
+            const viewEditor = document.getElementById('view-editor');
+            const viewRespond = document.getElementById('view-respond');
+            const authGate = document.getElementById('editor-auth-gate');
+
+            // 關鍵權限隔離：作答者專用連結進入時，徹底隱藏頂部切換按鈕列，讓作答者完全看不到編輯者系統
+            if (state.isStrictRespondentLink) {
+                if (switcherContainer) switcherContainer.classList.add('hidden');
+                if (authGate) {
+                    authGate.classList.add('hidden');
+                    authGate.classList.remove('flex');
+                }
+            } else {
+                if (switcherContainer) switcherContainer.classList.remove('hidden');
+            }
+
+            if (state.mode === 'editor' && !state.isStrictRespondentLink) {
+                btnEditor.className = "px-3 py-1.5 rounded-lg text-sm font-bold transition-all flex items-center gap-1.5 bg-white text-indigo-600 shadow-xs";
+                btnRespond.className = "px-3 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-1.5 text-slate-600 hover:text-slate-900";
+                viewRespond.classList.add('hidden');
+
+                // 檢查編輯者密碼是否已解鎖
+                if (!state.isEditorUnlocked) {
+                    viewEditor.classList.add('hidden');
+                    if (authGate) {
+                        authGate.classList.remove('hidden');
+                        authGate.classList.add('flex');
+                    }
+                    if (btnLock) {
+                        btnLock.classList.add('hidden');
+                        btnLock.classList.remove('flex');
+                    }
+                } else {
+                    if (authGate) {
+                        authGate.classList.add('hidden');
+                        authGate.classList.remove('flex');
+                    }
+                    viewEditor.classList.remove('hidden');
+                    if (btnLock) {
+                        btnLock.classList.remove('hidden');
+                        btnLock.classList.add('flex');
+                    }
+                }
+            } else {
+                if (authGate) {
+                    authGate.classList.add('hidden');
+                    authGate.classList.remove('flex');
+                }
+                if (btnLock) {
+                    btnLock.classList.add('hidden');
+                    btnLock.classList.remove('flex');
+                }
+                btnRespond.className = "px-3 py-1.5 rounded-lg text-sm font-bold transition-all flex items-center gap-1.5 bg-white text-emerald-600 shadow-xs";
+                btnEditor.className = "px-3 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-1.5 text-slate-600 hover:text-slate-900";
+                viewRespond.classList.remove('hidden');
+                viewEditor.classList.add('hidden');
+            }
+        }
+
+        function generateShareLinks(formId) {
+            const baseUrl = window.location.href.split('?')[0];
+            const respondUrl = `${baseUrl}?mode=respond&formId=${encodeURIComponent(formId)}`;
+            const editorUrl = `${baseUrl}?mode=editor&formId=${encodeURIComponent(formId)}`;
+            
+            const respInput = document.getElementById('share-respondent-url');
+            const editInput = document.getElementById('share-editor-url');
+            if (respInput) respInput.value = respondUrl;
+            if (editInput) editInput.value = editorUrl;
+        }
+
+        window.copyLink = function(inputId, successMsg) {
+            const input = document.getElementById(inputId);
+            if (!input) return;
+            input.select();
+            input.setSelectionRange(0, 99999);
+            try {
+                document.execCommand('copy');
+                showToast(successMsg, 'success');
+            } catch (err) {
+                showToast('複製失敗，請手動選取網址複製', 'error');
+            }
+        };
+
+        // =========================================================================
+        // 4. 編輯者後台邏輯 (多表單、6大佔比、學生名單、截止時間)
+        // =========================================================================
+        function renderAll() {
+            updateModeUI();
+            if (state.mode === 'editor') {
+                renderEditorSidebar();
+                loadActiveFormIntoEditor();
+                renderResultsDashboard();
+            } else {
+                renderRespondentView();
+            }
+        }
+
+        function renderEditorSidebar() {
+            const container = document.getElementById('form-list-container');
+            if (!container) return;
+
+            container.innerHTML = state.forms.map(form => {
+                const isActive = form.id === state.activeFormId;
+                const subCount = state.submissions.filter(s => s.formId === form.id).length;
+                const isExpired = form.deadline && new Date(form.deadline) < new Date();
+
+                return `
+                    <button onclick="selectEditorForm('${form.id}')" 
+                        class="w-full text-left p-3 rounded-xl border transition-all flex flex-col gap-1 ${
+                            isActive 
+                            ? 'bg-indigo-50/80 border-indigo-300 shadow-xs' 
+                            : 'bg-white border-slate-100 hover:border-slate-300 hover:bg-slate-50'
+                        }">
+                        <div class="flex items-center justify-between w-full">
+                            <span class="font-bold text-sm truncate ${isActive ? 'text-indigo-800' : 'text-slate-700'}">
+                                ${escapeHtml(form.title || '未命名表單')}
+                            </span>
+                        </div>
+                        <div class="flex items-center justify-between text-[11px] text-slate-500 w-full mt-0.5">
+                            <span>${(form.students || []).length} 位學生 · ${subCount} 份作答</span>
+                            <span class="px-1.5 py-0.5 rounded font-medium ${isExpired ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}">
+                                ${isExpired ? '已截止' : '進行中'}
+                            </span>
+                        </div>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        window.selectEditorForm = function(formId) {
+            state.activeFormId = formId;
+            try {
+                const url = new URL(window.location.href);
+                url.searchParams.set('formId', formId);
+                window.history.replaceState({}, '', url.toString());
+            } catch (e) {}
+            renderAll();
+        };
+
+        window.createNewForm = async function() {
+            const count = state.forms.length + 1;
+            const newForm = createDefaultFormObject('form_' + Date.now(), `評分表單 #${count}`);
+            state.activeFormId = newForm.id;
+            await saveFormToCloud(newForm);
+            showToast('已建立新評分表單！', 'success');
+        };
+
+        window.confirmDeleteCurrentForm = function() {
+            if (state.forms.length <= 1) {
+                showToast('至少需保留一份評分表單，無法全部刪除。', 'warning');
+                return;
+            }
+            const currentForm = state.forms.find(f => f.id === state.activeFormId);
+            openConfirmModal(
+                '刪除評分表單',
+                `確定要刪除「${currentForm?.title || '此表單'}」嗎？刪除後將無法復原該表單設定。`,
+                async () => {
+                    await deleteFormFromCloud(state.activeFormId);
+                    showToast('表單已刪除', 'success');
+                }
+            );
+        };
+
+        function loadActiveFormIntoEditor() {
+            const form = state.forms.find(f => f.id === state.activeFormId);
+            if (!form) return;
+
+            generateShareLinks(form.id);
+
+            document.getElementById('editor-form-title').value = form.title || '';
+
+            // 載入評分模式 ('ranking' 或 'score')
+            const evalType = form.evalType || 'ranking';
+            const evalRadio = document.querySelector(`input[name="editor-eval-type"][value="${evalType}"]`);
+            if (evalRadio) evalRadio.checked = true;
+            
+            // 載入 6 大佔比
+            const w = form.weights || { teacherTotal: 60, teacherPoster: 40, teacherOral: 60, studentTotal: 40, studentPoster: 50, studentOral: 50 };
+            document.getElementById('w-teacher-total').value = w.teacherTotal;
+            document.getElementById('w-teacher-poster').value = w.teacherPoster;
+            document.getElementById('w-teacher-oral').value = w.teacherOral;
+            document.getElementById('w-student-total').value = w.studentTotal;
+            document.getElementById('w-student-poster').value = w.studentPoster;
+            document.getElementById('w-student-oral').value = w.studentOral;
+            recalculateWeights();
+
+            // 載入學生名單副本供編輯
+            state.editingStudents = [...(form.students || [])];
+            renderEditorStudentList();
+
+            // 載入截止時間
+            const deadlineInput = document.getElementById('editor-deadline');
+            deadlineInput.value = form.deadline || '';
+            updateDeadlinePreview();
+            deadlineInput.onchange = updateDeadlinePreview;
+        }
+
+        // 即時計算 6 大佔比與四大項實際權重
+        window.recalculateWeights = function() {
+            const tTotal = parseFloat(document.getElementById('w-teacher-total').value) || 0;
+            const tPoster = parseFloat(document.getElementById('w-teacher-poster').value) || 0;
+            const tOral = parseFloat(document.getElementById('w-teacher-oral').value) || 0;
+
+            const sTotal = parseFloat(document.getElementById('w-student-total').value) || 0;
+            const sPoster = parseFloat(document.getElementById('w-student-poster').value) || 0;
+            const sOral = parseFloat(document.getElementById('w-student-oral').value) || 0;
+
+            // 計算四大項實際佔總分比例
+            const effTP = (tTotal * tPoster) / 100;
+            const effTO = (tTotal * tOral) / 100;
+            const effSP = (sTotal * sPoster) / 100;
+            const effSO = (sTotal * sOral) / 100;
+
+            document.getElementById('eff-teacher-poster').textContent = effTP.toFixed(1) + '%';
+            document.getElementById('eff-teacher-oral').textContent = effTO.toFixed(1) + '%';
+            document.getElementById('eff-student-poster').textContent = effSP.toFixed(1) + '%';
+            document.getElementById('eff-student-oral').textContent = effSO.toFixed(1) + '%';
+
+            const statusEl = document.getElementById('weight-validation-status');
+            if (statusEl) {
+                const isMainValid = Math.abs((tTotal + sTotal) - 100) < 0.01;
+                const isTeacherSubValid = tTotal === 0 || Math.abs((tPoster + tOral) - 100) < 0.01;
+                const isStudentSubValid = sTotal === 0 || Math.abs((sPoster + sOral) - 100) < 0.01;
+
+                if (isMainValid && isTeacherSubValid && isStudentSubValid) {
+                    statusEl.className = "text-xs font-bold px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200";
+                    statusEl.innerHTML = '<i class="fa-solid fa-circle-check mr-1"></i> 權重總和正確 (100%)';
+                } else {
+                    statusEl.className = "text-xs font-bold px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200";
+                    statusEl.innerHTML = '<i class="fa-solid fa-circle-exclamation mr-1"></i> 權重總和未滿或超過 100%';
+                }
+            }
+        };
+
+        // 學生名單增刪改 (自動將一整串名單拆分成多個獨立框框)
+        function renderEditorStudentList() {
+            const listEl = document.getElementById('editor-student-list');
+            const pillEl = document.getElementById('student-count-pill');
+            pillEl.textContent = `${state.editingStudents.length} 位學生`;
+
+            if (state.editingStudents.length === 0) {
+                listEl.innerHTML = `<div class="sm:col-span-2 text-center py-8 text-xs text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">尚未建立任何學生框框，請在上方貼上一整串名單或點擊「新增 1 個空白框」</div>`;
+                return;
+            }
+
+            listEl.innerHTML = state.editingStudents.map((name, idx) => `
+                <div class="flex items-center gap-2 bg-white border-2 border-slate-200 focus-within:border-indigo-500 rounded-xl px-2.5 py-2 shadow-2xs transition-all">
+                    <span class="w-6 h-6 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold flex items-center justify-center shrink-0">${idx + 1}</span>
+                    <input type="text" value="${escapeHtml(name)}" placeholder="輸入學生姓名..." oninput="updateStudentName(${idx}, this.value)"
+                        class="bg-transparent text-sm font-bold text-slate-800 focus:outline-none w-full min-w-0">
+                    <button type="button" onclick="removeStudent(${idx})" class="text-slate-400 hover:text-rose-600 w-7 h-7 rounded-lg hover:bg-rose-50 flex items-center justify-center transition-colors shrink-0" title="刪除此學生框框">
+                        <i class="fa-solid fa-trash-can text-xs"></i>
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        // 智慧切分整串名單為多個獨立框框 (支援換行、空白、全/半形逗號、頓號、分號分隔)
+        window.parseAndSplitStudents = function(replaceExisting = false) {
+            const textarea = document.getElementById('batch-students-textarea');
+            const rawText = textarea.value.trim();
+            if (!rawText) {
+                showToast('請先在上方輸入框貼上學生名單！', 'warning');
+                return;
+            }
+            // 使用正規表達式切分：換行、頓號、全形逗號、半形逗號、分號、連續空白或 Tab
+            const parsedList = rawText
+                .split(/[\n\r、，,;；\t\s]+/)
+                .map(s => s.trim())
+                .filter(s => s.length > 0);
+
+            if (parsedList.length === 0) {
+                showToast('無法辨識有效的學生姓名，請重新確認格式', 'warning');
+                return;
+            }
+
+            if (replaceExisting) {
+                state.editingStudents = [...parsedList];
+            } else {
+                // 過濾掉現有的空白框框後追加
+                state.editingStudents = state.editingStudents.filter(s => s.trim().length > 0);
+                state.editingStudents.push(...parsedList);
+            }
+
+            textarea.value = '';
+            renderEditorStudentList();
+            showToast(`已成功自動拆分為 ${parsedList.length} 個獨立學生框框！`, 'success');
+        };
+
+        window.addEmptyStudentBox = function() {
+            state.editingStudents.push('');
+            renderEditorStudentList();
+            // 自動聚焦到最後一個新增的輸入框
+            const listEl = document.getElementById('editor-student-list');
+            const inputs = listEl.querySelectorAll('input');
+            if (inputs.length > 0) {
+                inputs[inputs.length - 1].focus();
+            }
+        };
+
+        window.clearAllStudents = function() {
+            if (state.editingStudents.length === 0) return;
+            openConfirmModal('清空受評學生名單', '確定要清空目前所有的學生姓名框框嗎？', () => {
+                state.editingStudents = [];
+                renderEditorStudentList();
+                showToast('已清空所有學生框框', 'info');
+            });
+        };
+
+        window.updateStudentName = function(index, newName) {
+            state.editingStudents[index] = newName;
+        };
+
+        window.removeStudent = function(index) {
+            state.editingStudents.splice(index, 1);
+            renderEditorStudentList();
+        };
+
+        function updateDeadlinePreview() {
+            const val = document.getElementById('editor-deadline').value;
+            const preview = document.getElementById('editor-deadline-preview');
+            if (!val) {
+                preview.innerHTML = `<span class="text-slate-500">未設定截止時間（永久開放作答）</span>`;
+                return;
+            }
+            const d = new Date(val);
+            const now = new Date();
+            const isPast = d < now;
+            preview.innerHTML = `
+                <div class="flex items-center justify-between">
+                    <span class="font-bold ${isPast ? 'text-rose-600' : 'text-emerald-600'}">
+                        ${isPast ? '<i class="fa-solid fa-lock mr-1"></i>目前已過截止時間' : '<i class="fa-solid fa-clock mr-1"></i>開放作答中'}
+                    </span>
+                </div>
+                <div class="text-slate-600 mt-1">截止時刻：${formatDateTime(d)}</div>
+            `;
+        }
+
+        // 儲存編輯者表單設定
+        window.saveCurrentForm = async function() {
+            const form = state.forms.find(f => f.id === state.activeFormId);
+            if (!form) return;
+
+            const title = document.getElementById('editor-form-title').value.trim();
+            if (!title) {
+                showToast('請輸入表單名稱！', 'error');
+                return;
+            }
+
+            const evalTypeEl = document.querySelector('input[name="editor-eval-type"]:checked');
+            const evalType = evalTypeEl ? evalTypeEl.value : 'ranking';
+
+            // 自動過濾掉未填寫的空白框框
+            const cleanedStudents = state.editingStudents.map(s => s.trim()).filter(s => s.length > 0);
+            state.editingStudents = cleanedStudents;
+            renderEditorStudentList();
+
+            if (evalType === 'ranking' && cleanedStudents.length < 2) {
+                showToast('「滑動名次排序」模式至少需設定 2 位以上的受評學生！', 'warning');
+                return;
+            }
+            if (cleanedStudents.length < 1) {
+                showToast('請至少新增 1 位受評學生！', 'warning');
+                return;
+            }
+
+            const tTotal = parseFloat(document.getElementById('w-teacher-total').value) || 0;
+            const tPoster = parseFloat(document.getElementById('w-teacher-poster').value) || 0;
+            const tOral = parseFloat(document.getElementById('w-teacher-oral').value) || 0;
+            const sTotal = parseFloat(document.getElementById('w-student-total').value) || 0;
+            const sPoster = parseFloat(document.getElementById('w-student-poster').value) || 0;
+            const sOral = parseFloat(document.getElementById('w-student-oral').value) || 0;
+
+            if (Math.abs((tTotal + sTotal) - 100) > 0.01) {
+                showToast('「老師總佔比」與「學生總佔比」加總必須等於 100%！', 'error');
+                return;
+            }
+            if (tTotal > 0 && Math.abs((tPoster + tOral) - 100) > 0.01) {
+                showToast('「老師-海報」與「老師-口頭」加總必須等於 100%！', 'error');
+                return;
+            }
+            if (sTotal > 0 && Math.abs((sPoster + sOral) - 100) > 0.01) {
+                showToast('「學生-海報」與「學生-口頭」加總必須等於 100%！', 'error');
+                return;
+            }
+
+            const updatedForm = {
+                ...form,
+                title: title,
+                evalType: evalType,
+                weights: {
+                    teacherTotal: tTotal,
+                    teacherPoster: tPoster,
+                    teacherOral: tOral,
+                    studentTotal: sTotal,
+                    studentPoster: sPoster,
+                    studentOral: sOral
+                },
+                students: [...state.editingStudents],
+                deadline: document.getElementById('editor-deadline').value,
+                updatedAt: Date.now()
+            };
+
+            await saveFormToCloud(updatedForm);
+            showToast('表單設定已成功儲存並同步至作答者連結！', 'success');
+        };
+
+        window.switchEditorTab = function(tabName) {
+            const btnSettings = document.getElementById('tab-btn-settings');
+            const btnResults = document.getElementById('tab-btn-results');
+            const tabSettings = document.getElementById('editor-tab-settings');
+            const tabResults = document.getElementById('editor-tab-results');
+
+            if (tabName === 'settings') {
+                btnSettings.className = "pb-3 text-sm font-bold border-b-2 border-indigo-600 text-indigo-600 flex items-center gap-2 transition-colors";
+                btnResults.className = "pb-3 text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition-colors";
+                tabSettings.classList.remove('hidden');
+                tabResults.classList.add('hidden');
+            } else {
+                btnResults.className = "pb-3 text-sm font-bold border-b-2 border-indigo-600 text-indigo-600 flex items-center gap-2 transition-colors";
+                btnSettings.className = "pb-3 text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition-colors";
+                tabResults.classList.remove('hidden');
+                tabSettings.classList.add('hidden');
+                renderResultsDashboard();
+            }
+        };
+
+        // =========================================================================
+        // 5. 即時成績計算引擎與排行榜渲染 (支援排名換算與直接分數)
+        // =========================================================================
+        function calculateFormScores(form, formSubmissions) {
+            const students = form.students || [];
+            const N = students.length;
+            const w = form.weights || { teacherTotal: 60, teacherPoster: 40, teacherOral: 60, studentTotal: 40, studentPoster: 50, studentOral: 50 };
+
+            // 實際權重比例 (0 ~ 1)
+            const weightTP = (w.teacherTotal / 100) * (w.teacherPoster / 100);
+            const weightTO = (w.teacherTotal / 100) * (w.teacherOral / 100);
+            const weightSP = (w.studentTotal / 100) * (w.studentPoster / 100);
+            const weightSO = (w.studentTotal / 100) * (w.studentOral / 100);
+
+            const teacherSubs = formSubmissions.filter(s => s.role === 'teacher');
+            const studentSubs = formSubmissions.filter(s => s.role === 'student');
+
+            // 計算單一類別平均百分制得分（同時相容「滑拉名次排序」與「直接 Key 分數」）
+            function getCategoryAvgScore(subsList, rankKey, scoreKey, studentName) {
+                if (!subsList || subsList.length === 0 || N === 0) return 0;
+                let totalNormalized = 0;
+                let validVotes = 0;
+
+                subsList.forEach(sub => {
+                    // 若該筆提交是「直接 Key 分數」模式
+                    if (sub.evalType === 'score' && sub[scoreKey] && sub[scoreKey][studentName] !== undefined) {
+                        const rawScore = parseFloat(sub[scoreKey][studentName]);
+                        if (!isNaN(rawScore)) {
+                            totalNormalized += rawScore;
+                            validVotes++;
+                        }
+                    } else {
+                        // 預設「滑拉名次排序」模式：第1名 N 分 -> 換算為 100 分基準: (N - rankIndex) / N * 100
+                        const rankingArr = sub[rankKey] || [];
+                        const idx = rankingArr.indexOf(studentName);
+                        if (idx !== -1) {
+                            const rawPoints = N - idx;
+                            const normalized100 = (rawPoints / N) * 100;
+                            totalNormalized += normalized100;
+                            validVotes++;
+                        }
+                    }
+                });
+
+                return validVotes > 0 ? (totalNormalized / validVotes) : 0;
+            }
+
+            const results = students.map(studentName => {
+                const avgTP = getCategoryAvgScore(teacherSubs, 'posterRanking', 'posterScores', studentName);
+                const avgTO = getCategoryAvgScore(teacherSubs, 'oralRanking', 'oralScores', studentName);
+                const avgSP = getCategoryAvgScore(studentSubs, 'posterRanking', 'posterScores', studentName);
+                const avgSO = getCategoryAvgScore(studentSubs, 'oralRanking', 'oralScores', studentName);
+
+                // 加權後各項貢獻分數
+                const weightedTP = avgTP * weightTP;
+                const weightedTO = avgTO * weightTO;
+                const weightedSP = avgSP * weightSP;
+                const weightedSO = avgSO * weightSO;
+
+                const finalScore = weightedTP + weightedTO + weightedSP + weightedSO;
+
+                return {
+                    name: studentName,
+                    avgTP, avgTO, avgSP, avgSO,
+                    weightedTP, weightedTO, weightedSP, weightedSO,
+                    finalScore
+                };
+            });
+
+            // 依加權總分由高至低排序
+            results.sort((a, b) => b.finalScore - a.finalScore);
+            return {
+                results,
+                teacherCount: teacherSubs.length,
+                studentCount: studentSubs.length,
+                weightsInfo: { weightTP, weightTO, weightSP, weightSO }
+            };
+        }
+
+        function renderResultsDashboard() {
+            const form = state.forms.find(f => f.id === state.activeFormId);
+            if (!form) return;
+
+            const formSubs = state.submissions.filter(s => s.formId === form.id);
+            document.getElementById('submission-count-badge').textContent = formSubs.length;
+
+            // 更新列印標頭資訊
+            const printTitleEl = document.getElementById('print-form-title');
+            const printTimeEl = document.getElementById('print-timestamp');
+            if (printTitleEl) printTitleEl.textContent = `評分表單：${form.title}`;
+            if (printTimeEl) printTimeEl.textContent = `報表匯出時間：${formatDateTime(new Date())}`;
+
+            const descEl = document.getElementById('leaderboard-mode-desc');
+            if (descEl) {
+                descEl.textContent = form.evalType === 'score' 
+                    ? '目前設定為「直接輸入分數 (0~100分)」，依據 6 大佔比自動加權計算總分'
+                    : '目前設定為「滑動名次排序」，系統依名次換算百分制並加權計算總分';
+            }
+
+            const { results, teacherCount, studentCount, weightsInfo } = calculateFormScores(form, formSubs);
+
+            document.getElementById('stat-total-votes').textContent = formSubs.length;
+            document.getElementById('stat-teacher-votes').textContent = teacherCount;
+            document.getElementById('stat-student-votes').textContent = studentCount;
+
+            document.getElementById('th-w-tp').textContent = `(實佔 ${(weightsInfo.weightTP * 100).toFixed(1)}%)`;
+            document.getElementById('th-w-to').textContent = `(實佔 ${(weightsInfo.weightTO * 100).toFixed(1)}%)`;
+            document.getElementById('th-w-sp').textContent = `(實佔 ${(weightsInfo.weightSP * 100).toFixed(1)}%)`;
+            document.getElementById('th-w-so').textContent = `(實佔 ${(weightsInfo.weightSO * 100).toFixed(1)}%)`;
+
+            const tbody = document.getElementById('leaderboard-tbody');
+            if (results.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-400">尚無受評學生資料</td></tr>`;
+            } else {
+                tbody.innerHTML = results.map((row, idx) => {
+                    const rank = idx + 1;
+                    let rankBadge = `<span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-slate-100 text-slate-700 font-bold text-xs">${rank}</span>`;
+                    if (rank === 1) rankBadge = `<span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-amber-100 text-amber-700 font-bold text-xs border border-amber-300"><i class="fa-solid fa-crown"></i></span>`;
+                    else if (rank === 2) rankBadge = `<span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-slate-200 text-slate-700 font-bold text-xs">2</span>`;
+                    else if (rank === 3) rankBadge = `<span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-orange-100 text-orange-800 font-bold text-xs">3</span>`;
+
+                    return `
+                        <tr class="hover:bg-slate-50/80 transition-colors">
+                            <td class="py-3.5 px-4 text-center">${rankBadge}</td>
+                            <td class="py-3.5 px-4 font-bold text-slate-800">${escapeHtml(row.name)}</td>
+                            <td class="py-3.5 px-4 text-right font-mono text-slate-600">${row.weightedTP.toFixed(2)} <span class="text-[10px] text-slate-400">(${row.avgTP.toFixed(0)})</span></td>
+                            <td class="py-3.5 px-4 text-right font-mono text-slate-600">${row.weightedTO.toFixed(2)} <span class="text-[10px] text-slate-400">(${row.avgTO.toFixed(0)})</span></td>
+                            <td class="py-3.5 px-4 text-right font-mono text-slate-600">${row.weightedSP.toFixed(2)} <span class="text-[10px] text-slate-400">(${row.avgSP.toFixed(0)})</span></td>
+                            <td class="py-3.5 px-4 text-right font-mono text-slate-600">${row.weightedSO.toFixed(2)} <span class="text-[10px] text-slate-400">(${row.avgSO.toFixed(0)})</span></td>
+                            <td class="py-3.5 px-4 text-right font-mono font-bold text-base text-indigo-700 bg-indigo-50/30">${row.finalScore.toFixed(2)}</td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+
+            // 渲染個別作答者明細
+            const detailList = document.getElementById('submissions-detail-list');
+            if (formSubs.length === 0) {
+                detailList.innerHTML = `<div class="text-center py-6 text-xs text-slate-400 bg-slate-50 rounded-xl">目前尚未收到任何老師或學生的評分提交</div>`;
+            } else {
+                detailList.innerHTML = formSubs.map(sub => {
+                    const isTeacher = sub.role === 'teacher';
+                    const isScoreMode = sub.evalType === 'score';
+
+                    const posterSummary = isScoreMode && sub.posterScores
+                        ? Object.entries(sub.posterScores).map(([name, sc]) => `${escapeHtml(name)}: <strong>${sc}分</strong>`).join('、')
+                        : (sub.posterRanking || []).map((n, i) => `${i+1}. ${escapeHtml(n)}`).join(' → ');
+
+                    const oralSummary = isScoreMode && sub.oralScores
+                        ? Object.entries(sub.oralScores).map(([name, sc]) => `${escapeHtml(name)}: <strong>${sc}分</strong>`).join('、')
+                        : (sub.oralRanking || []).map((n, i) => `${i+1}. ${escapeHtml(n)}`).join(' → ');
+
+                    return `
+                        <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div class="flex items-center gap-2">
+                                    <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${isTeacher ? 'bg-indigo-100 text-indigo-700' : 'bg-emerald-100 text-emerald-700'}">
+                                        ${isTeacher ? '老師' : '學生'}
+                                    </span>
+                                    <span class="px-2 py-0.5 rounded text-[11px] font-medium bg-slate-200/80 text-slate-700">
+                                        ${isScoreMode ? '直接打分' : '名次排序'}
+                                    </span>
+                                    <span class="font-bold text-sm text-slate-800">${escapeHtml(sub.respondentName)}</span>
+                                    <span class="text-xs text-slate-500">(${escapeHtml(sub.respondentEmail)})</span>
+                                </div>
+                                <span class="text-[11px] text-slate-400">${formatDateTime(new Date(sub.submittedAt))}</span>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs pt-1">
+                                <div class="bg-white p-2.5 rounded-lg border border-slate-200/70">
+                                    <span class="font-bold text-indigo-700 block mb-1">${isScoreMode ? '海報評分明細：' : '海報排名順序：'}</span>
+                                    <span class="text-slate-600 leading-relaxed">${posterSummary}</span>
+                                </div>
+                                <div class="bg-white p-2.5 rounded-lg border border-slate-200/70">
+                                    <span class="font-bold text-emerald-700 block mb-1">${isScoreMode ? '口頭評分明細：' : '口頭排名順序：'}</span>
+                                    <span class="text-slate-600 leading-relaxed">${oralSummary}</span>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+
+        // 匯出列印成績報表功能
+        window.printResultsReport = function() {
+            const form = state.forms.find(f => f.id === state.activeFormId);
+            if (!form) return;
+            const printTimeEl = document.getElementById('print-timestamp');
+            if (printTimeEl) printTimeEl.textContent = `報表匯出時間：${formatDateTime(new Date())}`;
+            window.print();
+        };
+
+        // 匯出 CSV 功能
+        window.exportResultsCSV = function() {
+            const form = state.forms.find(f => f.id === state.activeFormId);
+            if (!form) return;
+            const formSubs = state.submissions.filter(s => s.formId === form.id);
+            const { results } = calculateFormScores(form, formSubs);
+
+            let csvContent = "\uFEFF名次,學生姓名,老師海報加權分,老師口頭加權分,學生海報加權分,學生口頭加權分,加權總分\n";
+            results.forEach((r, idx) => {
+                csvContent += `${idx + 1},"${r.name.replace(/"/g, '""')}",${r.weightedTP.toFixed(2)},${r.weightedTO.toFixed(2)},${r.weightedSP.toFixed(2)},${r.weightedSO.toFixed(2)},${r.finalScore.toFixed(2)}\n`;
+            });
+
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${form.title}_最終成績總排序.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('已匯出 Excel (CSV) 成績檔案！', 'success');
+        };
+
+        // 一鍵複製純文字最終成績單
+        window.copyFinalScoresTable = function() {
+            const form = state.forms.find(f => f.id === state.activeFormId);
+            if (!form) return;
+            const formSubs = state.submissions.filter(s => s.formId === form.id);
+            const { results } = calculateFormScores(form, formSubs);
+
+            let text = `【${form.title} - 最終成績總排序】\n`;
+            text += `匯出時間：${formatDateTime(new Date())}\n`;
+            text += `----------------------------------------\n`;
+            results.forEach((r, idx) => {
+                text += `第 ${idx + 1} 名：${r.name} ｜ 總分：${r.finalScore.toFixed(2)} 分 (師海:${r.weightedTP.toFixed(1)} / 師口:${r.weightedTO.toFixed(1)} / 生海:${r.weightedSP.toFixed(1)} / 生口:${r.weightedSO.toFixed(1)})\n`;
+            });
+
+            const tempArea = document.createElement('textarea');
+            tempArea.value = text;
+            document.body.appendChild(tempArea);
+            tempArea.select();
+            try {
+                document.execCommand('copy');
+                showToast('已複製最終成績總排序明細！可直接貼上使用', 'success');
+            } catch (e) {
+                showToast('複製失敗', 'error');
+            }
+            document.body.removeChild(tempArea);
+        };
+
+        // =========================================================================
+        // 6. 作答者介面與雙模式支援 (拖曳滑動名次排序 vs 直接輸入分數)
+        // =========================================================================
+        function renderRespondentView() {
+            const form = state.forms.find(f => f.id === state.activeFormId);
+            if (!form) return;
+
+            const isScoreMode = form.evalType === 'score';
+
+            document.getElementById('resp-form-title').textContent = form.title;
+            document.getElementById('resp-eval-badge').textContent = isScoreMode 
+                ? '地生系專題與實習評分表（分數評量模式）' 
+                : '地生系專題與實習評分表（名次排序模式）';
+            document.getElementById('resp-form-subtitle').textContent = isScoreMode
+                ? '請填寫您的身份與聯絡資訊，並為每位學生的海報與口頭報告輸入分數（0~100分）。'
+                : '請填寫您的身份與聯絡資訊，並透過上下拖曳調整各組名次。';
+
+            // 檢查截止時間
+            const deadlineBadge = document.getElementById('resp-deadline-badge');
+            const deadlineText = document.getElementById('resp-deadline-text');
+            const expiredCard = document.getElementById('resp-expired-card');
+            const formEl = document.getElementById('respondent-form');
+            const successCard = document.getElementById('resp-success-card');
+
+            successCard.classList.add('hidden');
+
+            let isExpired = false;
+            if (form.deadline) {
+                const d = new Date(form.deadline);
+                deadlineText.textContent = formatDateTime(d);
+                if (d < new Date()) {
+                    isExpired = true;
+                }
+            } else {
+                deadlineText.textContent = "無截止限制";
+            }
+
+            if (isExpired) {
+                deadlineBadge.className = "shrink-0 bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2.5 text-right";
+                deadlineText.className = "text-xs font-bold text-rose-700 mt-0.5";
+                expiredCard.classList.remove('hidden');
+                formEl.classList.add('hidden');
+                return;
+            } else {
+                deadlineBadge.className = "shrink-0 bg-emerald-50/70 border border-emerald-200 rounded-xl px-3.5 py-2.5 text-right";
+                deadlineText.className = "text-xs font-bold text-emerald-800 mt-0.5";
+                expiredCard.classList.add('hidden');
+                formEl.classList.remove('hidden');
+            }
+
+            const students = form.students || [];
+            const editBanner = document.getElementById('resp-edit-mode-banner');
+            const submitBtn = document.getElementById('btn-submit-response');
+
+            // 檢查是否帶有 editSubId 進入修改模式
+            let existingRecord = null;
+            if (state.editingSubmissionId) {
+                existingRecord = state.submissions.find(s => s.id === state.editingSubmissionId && s.formId === form.id) || state.lastSubmittedRecord;
+            }
+
+            if (existingRecord) {
+                if (editBanner) editBanner.classList.remove('hidden');
+                if (submitBtn) submitBtn.innerHTML = `<i class="fa-solid fa-floppy-disk"></i> <span>儲存修改</span>`;
+                
+                // 自動帶入原本的基本資料並鎖定 Email 作為唯一識別憑證
+                const roleRadio = document.querySelector(`input[name="resp-role"][value="${existingRecord.role}"]`);
+                if (roleRadio) roleRadio.checked = true;
+                document.getElementById('resp-name').value = existingRecord.respondentName || '';
+                const emailInput = document.getElementById('resp-email');
+                emailInput.value = existingRecord.respondentEmail || '';
+                emailInput.readOnly = true;
+                emailInput.classList.add('bg-slate-200/70', 'text-slate-600', 'cursor-not-allowed');
+            } else {
+                if (editBanner) editBanner.classList.add('hidden');
+                if (submitBtn) submitBtn.innerHTML = `<i class="fa-solid fa-paper-plane"></i> <span>送出評分</span>`;
+                const emailInput = document.getElementById('resp-email');
+                emailInput.readOnly = false;
+                emailInput.classList.remove('bg-slate-200/70', 'text-slate-600', 'cursor-not-allowed');
+            }
+
+            // 依據評分方式切換渲染「滑動名次排序」或「直接 Key 分數」
+            const posterSortEl = document.getElementById('sortable-poster-list');
+            const posterScoreEl = document.getElementById('score-input-poster-list');
+            const oralSortEl = document.getElementById('sortable-oral-list');
+            const oralScoreEl = document.getElementById('score-input-oral-list');
+
+            if (isScoreMode) {
+                document.getElementById('resp-poster-section-title').textContent = '海報表現分數評量';
+                document.getElementById('resp-poster-hint').innerHTML = '<i class="fa-solid fa-hashtag mr-1"></i> 請輸入 0 ~ 100 分';
+                document.getElementById('resp-poster-desc').innerHTML = '請為每位學生的 <strong class="text-indigo-600">海報表現</strong> 輸入分數（滿分 100 分）：';
+
+                document.getElementById('resp-oral-section-title').textContent = '口頭報告分數評量';
+                document.getElementById('resp-oral-hint').innerHTML = '<i class="fa-solid fa-hashtag mr-1"></i> 請輸入 0 ~ 100 分';
+                document.getElementById('resp-oral-desc').innerHTML = '請為每位學生的 <strong class="text-emerald-600">口頭報告</strong> 輸入分數（滿分 100 分）：';
+
+                posterSortEl.classList.add('hidden');
+                oralSortEl.classList.add('hidden');
+                posterScoreEl.classList.remove('hidden');
+                oralScoreEl.classList.remove('hidden');
+
+                renderScoreInputCards('score-input-poster-list', students, 'indigo', existingRecord?.posterScores);
+                renderScoreInputCards('score-input-oral-list', students, 'emerald', existingRecord?.oralScores);
+            } else {
+                document.getElementById('resp-poster-section-title').textContent = '海報表現名次排序';
+                document.getElementById('resp-poster-hint').innerHTML = '<i class="fa-solid fa-up-down mr-1"></i> 按住右側握把上下滑動，或點箭頭調整名次';
+                document.getElementById('resp-poster-desc').innerHTML = '最上方為 <strong class="text-indigo-600">第 1 名（最高分）</strong>，請依序排列所有學生：';
+
+                document.getElementById('resp-oral-section-title').textContent = '口頭報告名次排序';
+                document.getElementById('resp-oral-hint').innerHTML = '<i class="fa-solid fa-up-down mr-1"></i> 按住右側握把上下滑動，或點箭頭調整名次';
+                document.getElementById('resp-oral-desc').innerHTML = '最上方為 <strong class="text-emerald-600">第 1 名（最高分）</strong>，請依序排列所有學生：';
+
+                posterScoreEl.classList.add('hidden');
+                oralScoreEl.classList.add('hidden');
+                posterSortEl.classList.remove('hidden');
+                oralSortEl.classList.remove('hidden');
+
+                const posterStudents = existingRecord?.posterRanking ? mergeExistingRanking(existingRecord.posterRanking, students) : students;
+                const oralStudents = existingRecord?.oralRanking ? mergeExistingRanking(existingRecord.oralRanking, students) : students;
+
+                renderSortableCards('sortable-poster-list', posterStudents, 'indigo');
+                renderSortableCards('sortable-oral-list', oralStudents, 'emerald');
+                initSortableInstances();
+            }
+        }
+
+        function mergeExistingRanking(savedOrder, currentStudents) {
+            const validSaved = savedOrder.filter(name => currentStudents.includes(name));
+            const newAdded = currentStudents.filter(name => !validSaved.includes(name));
+            return [...validSaved, ...newAdded];
+        }
+
+        function renderScoreInputCards(containerId, studentsList, themeColor, existingScores = null) {
+            const container = document.getElementById(containerId);
+            if (!container) return;
+
+            const badgeBg = themeColor === 'indigo' ? 'bg-indigo-100 text-indigo-700' : 'bg-emerald-100 text-emerald-700';
+            const focusRing = themeColor === 'indigo' ? 'focus:ring-indigo-500 border-indigo-200' : 'focus:ring-emerald-500 border-emerald-200';
+
+            container.innerHTML = studentsList.map((student, idx) => {
+                const prefillVal = (existingScores && existingScores[student] !== undefined) ? existingScores[student] : '';
+                return `
+                    <div class="score-item-row bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs flex items-center justify-between gap-3" data-student="${escapeHtml(student)}">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <span class="w-7 h-7 rounded-lg ${badgeBg} font-bold text-xs flex items-center justify-center shrink-0">
+                                ${idx + 1}
+                            </span>
+                            <span class="font-bold text-sm sm:text-base text-slate-800 truncate">${escapeHtml(student)}</span>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <input type="number" min="0" max="100" step="0.1" required placeholder="0~100" value="${prefillVal}"
+                                class="score-val-input w-24 sm:w-28 bg-slate-50 border ${focusRing} rounded-xl px-3 py-2 text-right font-mono font-bold text-sm text-slate-900 focus:outline-none focus:ring-2 focus:bg-white">
+                            <span class="text-xs font-bold text-slate-400">分</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderSortableCards(containerId, studentsList, themeColor) {
+            const container = document.getElementById(containerId);
+            if (!container) return;
+
+            const badgeBg = themeColor === 'indigo' ? 'bg-indigo-100 text-indigo-700 border-indigo-200' : 'bg-emerald-100 text-emerald-700 border-emerald-200';
+            const hoverBorder = themeColor === 'indigo' ? 'hover:border-indigo-300' : 'hover:border-emerald-300';
+
+            container.innerHTML = studentsList.map((student, idx) => `
+                <div class="rank-card bg-white border border-slate-200 ${hoverBorder} rounded-xl p-3.5 shadow-2xs flex items-center justify-between gap-3 select-none transition-colors" data-student="${escapeHtml(student)}">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <span class="rank-number w-8 h-8 rounded-lg border ${badgeBg} font-bold text-sm flex items-center justify-center shrink-0">
+                            ${idx + 1}
+                        </span>
+                        <span class="font-bold text-sm sm:text-base text-slate-800 truncate">${escapeHtml(student)}</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" onclick="moveRankCard(this, -1)" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition-colors" title="名次往上移">
+                            <i class="fa-solid fa-chevron-up text-xs"></i>
+                        </button>
+                        <button type="button" onclick="moveRankCard(this, 1)" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition-colors" title="名次往下移">
+                            <i class="fa-solid fa-chevron-down text-xs"></i>
+                        </button>
+                        <div class="drag-handle w-9 h-9 rounded-lg bg-slate-50 hover:bg-indigo-50 text-slate-400 hover:text-indigo-600 flex items-center justify-center ml-1 border border-slate-200/70" title="按住上下拖曳排序">
+                            <i class="fa-solid fa-grip-lines"></i>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function initSortableInstances() {
+            const posterEl = document.getElementById('sortable-poster-list');
+            const oralEl = document.getElementById('sortable-oral-list');
+
+            if (state.posterSortable) state.posterSortable.destroy();
+            if (state.oralSortable) state.oralSortable.destroy();
+
+            if (posterEl && typeof Sortable !== 'undefined') {
+                state.posterSortable = new Sortable(posterEl, {
+                    animation: 180,
+                    handle: '.drag-handle',
+                    ghostClass: 'sortable-ghost',
+                    dragClass: 'sortable-drag',
+                    onEnd: () => updateRankBadges('sortable-poster-list')
+                });
+            }
+
+            if (oralEl && typeof Sortable !== 'undefined') {
+                state.oralSortable = new Sortable(oralEl, {
+                    animation: 180,
+                    handle: '.drag-handle',
+                    ghostClass: 'sortable-ghost',
+                    dragClass: 'sortable-drag',
+                    onEnd: () => updateRankBadges('sortable-oral-list')
+                });
+            }
+        }
+
+        window.moveRankCard = function(btnEl, direction) {
+            const card = btnEl.closest('.rank-card');
+            const container = card.parentElement;
+            if (direction === -1 && card.previousElementSibling) {
+                container.insertBefore(card, card.previousElementSibling);
+            } else if (direction === 1 && card.nextElementSibling) {
+                container.insertBefore(card.nextElementSibling, card);
+            }
+            updateRankBadges(container.id);
+        };
+
+        function updateRankBadges(containerId) {
+            const container = document.getElementById(containerId);
+            if (!container) return;
+            const cards = container.querySelectorAll('.rank-card');
+            cards.forEach((card, index) => {
+                const badge = card.querySelector('.rank-number');
+                if (badge) badge.textContent = index + 1;
+            });
+        }
+
+        // =========================================================================
+        // 7. 作答者表單送出與防重複提交機制
+        // =========================================================================
+        window.handleRespondentSubmit = async function(e) {
+            e.preventDefault();
+            const form = state.forms.find(f => f.id === state.activeFormId);
+            if (!form) return;
+
+            if (form.deadline && new Date(form.deadline) < new Date()) {
+                showToast('抱歉，此表單已超過截止時間，無法送出！', 'error');
+                return;
+            }
+
+            const roleEl = document.querySelector('input[name="resp-role"]:checked');
+            if (!roleEl) {
+                showToast('請選擇您的身份（老師或學生）！', 'warning');
+                return;
+            }
+            const role = roleEl.value;
+            const respondentName = document.getElementById('resp-name').value.trim();
+            const respondentEmail = document.getElementById('resp-email').value.trim().toLowerCase();
+
+            if (!respondentName || !respondentEmail) {
+                showToast('請完整填寫您的姓名與 Gmail 信箱！', 'warning');
+                return;
+            }
+
+            // 檢查該 Email 是否已填寫過此表單（每人限填一次，若非處於明確修改模式則提示並自動引導載入修改）
+            const duplicateSub = state.submissions.find(
+                s => s.formId === form.id && (s.respondentEmail || '').toLowerCase() === respondentEmail
+            );
+
+            if (duplicateSub && state.editingSubmissionId !== duplicateSub.id) {
+                openConfirmModal(
+                    '此信箱已完成過評分',
+                    `信箱「${respondentEmail}」已填寫過此份評分表單（每人限填一次）。是否要載入您原本的評分內容進行修改？`,
+                    () => {
+                        state.editingSubmissionId = duplicateSub.id;
+                        renderRespondentView();
+                        showToast('已載入您原本的評分紀錄，修改後送出即可更新！', 'info');
+                    }
+                );
+                return;
+            }
+
+            const isScoreMode = form.evalType === 'score';
+            let posterRanking = [];
+            let oralRanking = [];
+            let posterScores = {};
+            let oralScores = {};
+
+            if (isScoreMode) {
+                let valid = true;
+                document.querySelectorAll('#score-input-poster-list .score-item-row').forEach(row => {
+                    const st = row.getAttribute('data-student');
+                    const val = parseFloat(row.querySelector('.score-val-input').value);
+                    if (isNaN(val) || val < 0 || val > 100) valid = false;
+                    posterScores[st] = val;
+                });
+                document.querySelectorAll('#score-input-oral-list .score-item-row').forEach(row => {
+                    const st = row.getAttribute('data-student');
+                    const val = parseFloat(row.querySelector('.score-val-input').value);
+                    if (isNaN(val) || val < 0 || val > 100) valid = false;
+                    oralScores[st] = val;
+                });
+                if (!valid) {
+                    showToast('請確認所有學生的分數皆介於 0 ~ 100 分之間！', 'warning');
+                    return;
+                }
+            } else {
+                posterRanking = Array.from(document.querySelectorAll('#sortable-poster-list .rank-card'))
+                    .map(el => el.getAttribute('data-student'));
+                oralRanking = Array.from(document.querySelectorAll('#sortable-oral-list .rank-card'))
+                    .map(el => el.getAttribute('data-student'));
+            }
+
+            const submissionId = duplicateSub ? duplicateSub.id : ('sub_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6));
+
+            const submissionObj = {
+                id: submissionId,
+                formId: form.id,
+                formTitle: form.title,
+                evalType: form.evalType || 'ranking',
+                role: role,
+                respondentName: respondentName,
+                respondentEmail: respondentEmail,
+                posterRanking: posterRanking,
+                oralRanking: oralRanking,
+                posterScores: posterScores,
+                oralScores: oralScores,
+                submittedAt: Date.now()
+            };
+
+            const btn = document.getElementById('btn-submit-response');
+            btn.disabled = true;
+            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>送出存檔中...</span>`;
+
+            try {
+                await saveSubmissionToCloud(submissionObj);
+                state.lastSubmittedRecord = submissionObj;
+                state.editingSubmissionId = submissionObj.id;
+                showSubmissionSuccessView();
+                showToast(duplicateSub ? '原評分紀錄已成功修改並覆蓋更新！' : '評分已成功送出！', 'success');
+            } catch (err) {
+                console.error("送出失敗:", err);
+                showToast('送出時發生錯誤，請稍後再試', 'error');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = `<i class="fa-solid fa-paper-plane"></i> <span>送出評分</span>`;
+            }
+        };
+
+        function showSubmissionSuccessView() {
+            document.getElementById('respondent-form').classList.add('hidden');
+            const successCard = document.getElementById('resp-success-card');
+            successCard.classList.remove('hidden');
+
+            // 捲動至頂部讓使用者清楚看到完成畫面
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // 從完成畫面直接返回編輯原表單
+        window.editCurrentSubmittedForm = function() {
+            if (state.lastSubmittedRecord) {
+                state.editingSubmissionId = state.lastSubmittedRecord.id;
+            }
+            renderRespondentView();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
+
+        // =========================================================================
+        // 8. 通用工具函式 (Toast 提示、確認視窗、時間格式化、XSS防護)
+        // =========================================================================
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+
+            const colors = {
+                success: 'bg-emerald-600 text-white border-emerald-700',
+                error: 'bg-rose-600 text-white border-rose-700',
+                warning: 'bg-amber-500 text-white border-amber-600',
+                info: 'bg-slate-800 text-white border-slate-900'
+            };
+            const icons = {
+                success: 'fa-circle-check',
+                error: 'fa-circle-xmark',
+                warning: 'fa-triangle-exclamation',
+                info: 'fa-circle-info'
+            };
+
+            const toast = document.createElement('div');
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-xs sm:text-sm font-medium transition-all transform translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+            toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info}"></i><span>${escapeHtml(message)}</span>`;
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        function openConfirmModal(title, message, onConfirmCallback) {
+            const modal = document.getElementById('custom-modal');
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-message').textContent = message;
+
+            const btnCancel = document.getElementById('modal-cancel');
+            const btnConfirm = document.getElementById('modal-confirm');
+
+            const closeModal = () => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            };
+
+            btnCancel.onclick = closeModal;
+            btnConfirm.onclick = () => {
+                closeModal();
+                if (typeof onConfirmCallback === 'function') onConfirmCallback();
+            };
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function formatDateTime(dateObj) {
+            if (!dateObj || isNaN(dateObj.getTime())) return '--';
+            const y = dateObj.getFullYear();
+            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const d = String(dateObj.getDate()).padStart(2, '0');
+            const hh = String(dateObj.getHours()).padStart(2, '0');
+            const mm = String(dateObj.getMinutes()).padStart(2, '0');
+            return `${y}/${m}/${d} ${hh}:${mm}`;
+        }
+
+        function escapeHtml(str) {
+            if (str === null || str === undefined) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        // 啟動應用程式
+        initApp();
+    </script>
+</body>
+</html>

@@ -13,18 +13,13 @@
     <!-- 載入 SortableJS 以實現流暢的電腦滑鼠與手機觸控拖曳排序 -->
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 
-    <!-- 接收從 Google Apps Script 後端傳入的網址參數與真實部署網址 (相容純 HTML / Google Sites 直接貼上執行) -->
-    <script>
-        const GAS_INITIAL_PARAMS = (typeof <?!= initialParams ?> !== 'undefined') ? <?!= initialParams ?> : null;
-        const GAS_WEB_APP_URL = ("<?= webAppUrl ?>".indexOf("<?") === -1) ? "<?= webAppUrl ?>" : "";
-    </script>
-
     <style>
         body {
             font-family: 'Inter', 'Noto Sans TC', sans-serif;
             background-color: #f8fafc;
             color: #1e293b;
         }
+        /* 拖曳時的視覺回饋樣式 */
         .sortable-ghost {
             opacity: 0.4;
             background-color: #e0e7ff !important;
@@ -37,12 +32,13 @@
             z-index: 50;
         }
         .drag-handle {
-            touch-action: none;
+            touch-action: none; /* 防止手機拖曳時觸發頁面捲動 */
             cursor: grab;
         }
         .drag-handle:active {
             cursor: grabbing;
         }
+        /* 自訂捲軸美化 */
         ::-webkit-scrollbar {
             width: 6px;
             height: 6px;
@@ -57,6 +53,7 @@
         ::-webkit-scrollbar-thumb:hover {
             background: #94a3b8;
         }
+        /* 專屬列印樣式：列印成績單時隱藏導覽列、按鈕與多餘背景 */
         @media print {
             body {
                 background-color: #ffffff !important;
@@ -119,7 +116,7 @@
         </div>
     </header>
 
-    <!-- 編輯者後台密碼驗證鎖定畫面 -->
+    <!-- 編輯者後台密碼驗證鎖定畫面 (防止未授權存取或竄改) -->
     <div id="editor-auth-gate" class="hidden flex-1 items-center justify-center p-4 bg-slate-50">
         <div class="bg-white rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-lg border border-slate-200 text-center space-y-5">
             <div class="w-16 h-16 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-2xl mx-auto border border-indigo-100">
@@ -148,15 +145,15 @@
     </div>
 
     <!-- 全域載入中提示 -->
-    <div id="loading-overlay" class="fixed inset-0 bg-white/85 backdrop-blur-sm z-50 flex flex-col items-center justify-center">
+    <div id="loading-overlay" class="fixed inset-0 bg-white/80 backdrop-blur-sm z-50 flex flex-col items-center justify-center">
         <div class="w-12 h-12 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin mb-3"></div>
-        <p class="text-slate-600 font-medium">正在同步 Google 試算表評分資料...</p>
+        <p class="text-slate-600 font-medium">正在同步雲端評分表單資料...</p>
     </div>
 
     <!-- 自訂 Toast 通知訊息容器 -->
     <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
 
-    <!-- 自訂確認對話框 Modal -->
+    <!-- 自訂確認對話框 Modal (取代原生 confirm/alert) -->
     <div id="custom-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
         <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-100 transform transition-all">
             <div class="flex items-center gap-3 mb-3">
@@ -176,7 +173,7 @@
     <!-- ===================================================================== -->
     <!-- 視角一：編輯者後台 (EDITOR DASHBOARD)                                    -->
     <!-- ===================================================================== -->
-    <main id="view-editor" class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    <main id="view-editor" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
             
             <!-- 左側欄：多表單管理清單 -->
@@ -194,9 +191,13 @@
                     </div>
                     <p class="text-xs text-slate-500 mb-3">點擊切換不同場次或組別的評分表單</p>
                     
-                    <div id="form-list-container" class="flex flex-col gap-2 max-h-[60vh] overflow-y-auto pr-1"></div>
+                    <!-- 表單清單動態渲染區 -->
+                    <div id="form-list-container" class="flex flex-col gap-2 max-h-[60vh] overflow-y-auto pr-1">
+                        <!-- 由 JS 渲染 -->
+                    </div>
                 </div>
 
+                <!-- 系統說明小卡片 -->
                 <div class="bg-indigo-50/70 rounded-2xl border border-indigo-100 p-4 text-xs text-indigo-900 space-y-2">
                     <div class="font-bold flex items-center gap-1.5 text-indigo-700">
                         <i class="fa-solid fa-circle-info"></i>
@@ -222,10 +223,6 @@
                             </div>
                         </div>
                         <div class="flex flex-wrap items-center gap-2">
-                            <button onclick="refreshAllData()" class="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium rounded-xl transition-all flex items-center gap-1.5" title="重新從試算表同步最新成績">
-                                <i class="fa-solid fa-rotate"></i>
-                                <span>同步最新成績</span>
-                            </button>
                             <button onclick="saveCurrentForm()" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-xl transition-all flex items-center gap-2 shadow-sm">
                                 <i class="fa-solid fa-floppy-disk"></i>
                                 <span>儲存表單設定</span>
@@ -274,7 +271,7 @@
                         <div class="bg-amber-50/70 border border-amber-200/80 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                             <div class="flex items-center gap-2 text-xs text-amber-900">
                                 <i class="fa-solid fa-shield-halved text-amber-600 text-sm"></i>
-                                <span><strong>防盜安全設定：</strong>修改編輯者後台解鎖密碼（即時寫入試算表）</span>
+                                <span><strong>防盜安全設定：</strong>修改編輯者後台解鎖密碼（雲端同步生效）</span>
                             </div>
                             <div class="flex items-center gap-2">
                                 <input type="text" id="editor-admin-password-input" placeholder="設定新管理密碼..."
@@ -300,10 +297,10 @@
                     </button>
                 </div>
 
-                <!-- 分頁一：表單詳細設定 -->
+                <!-- 分頁一：表單詳細設定 (評分模式 + 6大佔比 + 學生名單 + 截止日期) -->
                 <div id="editor-tab-settings" class="space-y-6">
 
-                    <!-- 作答者評分方式選擇卡片 -->
+                    <!-- 新增：作答者評分方式選擇卡片 (滑動名次排序 vs 直接輸入分數) -->
                     <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs">
                         <h3 class="text-base font-bold text-slate-800 flex items-center gap-2 mb-1">
                             <i class="fa-solid fa-sliders text-indigo-600"></i>
@@ -355,6 +352,7 @@
                             </div>
                         </div>
 
+                        <!-- 結構化 6 個佔比輸入框 -->
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                             <!-- 老師端 3 個佔比 -->
                             <div class="bg-indigo-50/40 border border-indigo-100 rounded-xl p-4 space-y-3">
@@ -441,6 +439,7 @@
                     <!-- 學生名單管理 & 截止時間設定 -->
                     <div class="grid grid-cols-1 md:grid-cols-12 gap-6">
                         
+                        <!-- 動態受評學生名單 (佔 7 欄) -->
                         <div class="md:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs flex flex-col">
                             <div class="flex items-center justify-between mb-3">
                                 <div>
@@ -453,6 +452,7 @@
                                 <span id="student-count-pill" class="bg-indigo-100 text-indigo-700 text-xs font-bold px-2.5 py-1 rounded-full shrink-0">0 位學生</span>
                             </div>
 
+                            <!-- 智慧貼上整串名單區 (預設展開，方便直接貼上一大串名字) -->
                             <div class="mb-4 p-3.5 bg-indigo-50/50 rounded-xl border border-indigo-100 space-y-2.5">
                                 <div class="flex items-center justify-between">
                                     <span class="text-xs font-bold text-indigo-800 flex items-center gap-1.5">
@@ -479,9 +479,13 @@
                                 </div>
                             </div>
 
-                            <div id="editor-student-list" class="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-80 overflow-y-auto pr-1"></div>
+                            <!-- 多個獨立學生姓名框框容器 (網格排列，每位學生各自一個獨立輸入框) -->
+                            <div id="editor-student-list" class="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-80 overflow-y-auto pr-1">
+                                <!-- 由 JS 動態生成多個獨立框框 -->
+                            </div>
                         </div>
 
+                        <!-- 截止日期與時間設定 (佔 5 欄) -->
                         <div class="md:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs flex flex-col justify-between">
                             <div>
                                 <h3 class="text-base font-bold text-slate-800 flex items-center gap-2 mb-1">
@@ -494,7 +498,9 @@
                                 <input type="datetime-local" id="editor-deadline" 
                                     class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white mb-4">
 
-                                <div id="editor-deadline-preview" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1"></div>
+                                <div id="editor-deadline-preview" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+                                    <!-- 動態顯示狀態 -->
+                                </div>
                             </div>
 
                             <div class="pt-6 mt-6 border-t border-slate-100">
@@ -508,9 +514,10 @@
                     </div>
                 </div>
 
-                <!-- 分頁二：即時成績排序與作答紀錄看板 -->
+                <!-- 分頁二：即時成績排序與作答紀錄看板 (LEADERBOARD) -->
                 <div id="editor-tab-results" class="hidden space-y-6">
 
+                    <!-- 專屬列印標題區 (平時隱藏，列印時顯示) -->
                     <div class="hidden print-only-header border-b-2 border-slate-800 pb-4 mb-4">
                         <h1 class="text-2xl font-bold text-slate-900">地生系專題與實習評分系統 — 最終總成績排序報表</h1>
                         <div class="flex justify-between text-sm text-slate-700 mt-2">
@@ -519,6 +526,7 @@
                         </div>
                     </div>
 
+                    <!-- 醒目獨立區塊：最終成績輸出與列印專區 -->
                     <div class="bg-gradient-to-r from-indigo-600 to-indigo-800 rounded-2xl p-5 sm:p-6 text-white shadow-md flex flex-col md:flex-row items-start md:items-center justify-between gap-4 no-print">
                         <div class="space-y-1">
                             <div class="flex items-center gap-2">
@@ -545,6 +553,7 @@
                         </div>
                     </div>
                     
+                    <!-- 統計摘要卡片列 -->
                     <div class="grid grid-cols-3 gap-4">
                         <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
                             <div class="text-xs text-slate-500 font-medium">總作答人數</div>
@@ -560,6 +569,7 @@
                         </div>
                     </div>
 
+                    <!-- 目前成績總排序表格 -->
                     <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
                         <div class="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                             <div>
@@ -583,11 +593,14 @@
                                         <th class="py-3.5 px-4 font-bold text-right bg-indigo-50/50 text-slate-900">加權總分</th>
                                     </tr>
                                 </thead>
-                                <tbody id="leaderboard-tbody" class="divide-y divide-slate-100 text-sm"></tbody>
+                                <tbody id="leaderboard-tbody" class="divide-y divide-slate-100 text-sm">
+                                    <!-- 由 JS 動態生成 -->
+                                </tbody>
                             </table>
                         </div>
                     </div>
 
+                    <!-- 專屬列印簽核欄 (平時隱藏，列印時顯示於成績單底部) -->
                     <div class="hidden print-only-header pt-12 mt-8">
                         <div class="grid grid-cols-3 gap-8 text-sm text-slate-800 font-medium">
                             <div class="border-t border-slate-600 pt-2">承辦人簽章：</div>
@@ -596,12 +609,15 @@
                         </div>
                     </div>
 
+                    <!-- 個別作答者提交明細列表 -->
                     <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs no-print">
                         <h3 class="text-base font-bold text-slate-800 mb-3 flex items-center gap-2">
                             <i class="fa-solid fa-list-check text-indigo-600"></i>
                             <span>已提交作答明細紀錄</span>
                         </h3>
-                        <div id="submissions-detail-list" class="space-y-3"></div>
+                        <div id="submissions-detail-list" class="space-y-3">
+                            <!-- 由 JS 動態生成 -->
+                        </div>
                     </div>
 
                 </div>
@@ -616,6 +632,7 @@
     <!-- ===================================================================== -->
     <main id="view-respond" class="hidden flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
 
+        <!-- 表單標題與截止倒數橫幅 -->
         <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs mb-6 relative overflow-hidden">
             <div class="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-indigo-600 via-purple-600 to-emerald-500"></div>
             <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
@@ -633,6 +650,7 @@
             </div>
         </div>
 
+        <!-- 狀態 A：已截止鎖定畫面 -->
         <div id="resp-expired-card" class="hidden bg-white rounded-2xl border border-rose-200 p-8 text-center shadow-xs">
             <div class="w-16 h-16 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center text-2xl mx-auto mb-4">
                 <i class="fa-solid fa-lock"></i>
@@ -643,14 +661,17 @@
             </p>
         </div>
 
+        <!-- 狀態 B：正常作答表單區 -->
         <form id="respondent-form" onsubmit="handleRespondentSubmit(event)" class="space-y-6">
             
+            <!-- 步驟 1：基本資料填寫 -->
             <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-5">
                 <div class="flex items-center gap-2 border-b border-slate-100 pb-3">
                     <span class="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center">1</span>
                     <h3 class="font-bold text-base text-slate-800">填寫評分者基本資料</h3>
                 </div>
 
+                <!-- 身份單選卡片：老師 vs 學生 -->
                 <div>
                     <label class="block text-xs font-bold text-slate-700 mb-2">您的身份 <span class="text-rose-500">*</span></label>
                     <div class="grid grid-cols-2 gap-3">
@@ -682,6 +703,7 @@
                     </div>
                 </div>
 
+                <!-- 填表人姓名與 Gmail -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                         <label for="resp-name" class="block text-xs font-bold text-slate-700 mb-1.5">填表人姓名 <span class="text-rose-500">*</span></label>
@@ -689,13 +711,14 @@
                             class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
                     </div>
                     <div>
-                        <label for="resp-email" class="block text-xs font-bold text-slate-700 mb-1.5">您的 Gmail 信箱 (每人限填一次，自動寄送回執與修改連結) <span class="text-rose-500">*</span></label>
+                        <label for="resp-email" class="block text-xs font-bold text-slate-700 mb-1.5">您的 Gmail 信箱 (每人限填一次，作為修改憑證) <span class="text-rose-500">*</span></label>
                         <input type="email" id="resp-email" required placeholder="example@gmail.com"
                             class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
                     </div>
                 </div>
             </div>
 
+            <!-- 編輯模式提示橫幅 (當作答者透過修改連結進入時顯示) -->
             <div id="resp-edit-mode-banner" class="hidden bg-amber-50 border border-amber-300 rounded-2xl p-4 flex items-center justify-between gap-3">
                 <div class="flex items-center gap-2.5 text-amber-900 text-xs">
                     <i class="fa-solid fa-pen-to-square text-amber-600 text-base"></i>
@@ -706,6 +729,7 @@
                 </div>
             </div>
 
+            <!-- 步驟 2：海報表現評分區 (依表單設定顯示「滑動名次排序」或「直接 Key 分數」) -->
             <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3 mb-4">
                     <div class="flex items-center gap-2">
@@ -719,10 +743,18 @@
                 
                 <p id="resp-poster-desc" class="text-xs text-slate-500 mb-3">最上方為 <strong class="text-indigo-600">第 1 名（最高分）</strong>，請依序排列所有學生：</p>
 
-                <div id="sortable-poster-list" class="space-y-2.5"></div>
-                <div id="score-input-poster-list" class="hidden space-y-2.5"></div>
+                <!-- 海報可拖曳清單 (模式 A：滑拉排序) -->
+                <div id="sortable-poster-list" class="space-y-2.5">
+                    <!-- 由 JS 動態生成可拖曳卡片 -->
+                </div>
+
+                <!-- 海報直接輸入分數清單 (模式 B：直接 Key 成績) -->
+                <div id="score-input-poster-list" class="hidden space-y-2.5">
+                    <!-- 由 JS 動態生成分數輸入列 -->
+                </div>
             </div>
 
+            <!-- 步驟 3：口頭報告評分區 (依表單設定顯示「滑動名次排序」或「直接 Key 分數」) -->
             <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3 mb-4">
                     <div class="flex items-center gap-2">
@@ -736,75 +768,94 @@
 
                 <p id="resp-oral-desc" class="text-xs text-slate-500 mb-3">最上方為 <strong class="text-emerald-600">第 1 名（最高分）</strong>，請依序排列所有學生：</p>
 
-                <div id="sortable-oral-list" class="space-y-2.5"></div>
-                <div id="score-input-oral-list" class="hidden space-y-2.5"></div>
+                <!-- 口頭可拖曳清單 (模式 A：滑拉排序) -->
+                <div id="sortable-oral-list" class="space-y-2.5">
+                    <!-- 由 JS 動態生成可拖曳卡片 -->
+                </div>
+
+                <!-- 口頭直接輸入分數清單 (模式 B：直接 Key 成績) -->
+                <div id="score-input-oral-list" class="hidden space-y-2.5">
+                    <!-- 由 JS 動態生成分數輸入列 -->
+                </div>
             </div>
-        // 封裝 google.script.run 為 Promise，若在 Google 協作平台純 HTML 環境下則自動啟用 LocalStorage 持久化資料庫
-        const LOCAL_DB_KEY = 'gis_eval_sites_db_v1';
 
-        function getLocalDb() {
-            try {
-                const raw = localStorage.getItem(LOCAL_DB_KEY);
-                if (raw) return JSON.parse(raw);
-            } catch (e) {}
-            return { forms: [], submissions: [], adminPassword: '3153' };
+            <!-- 送出按鈕區 -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div class="text-xs text-slate-500">
+                    每人每份表單限填一次；送出後系統將同步存檔並寄送通知。
+                </div>
+                <button type="submit" id="btn-submit-response" class="w-full sm:w-auto px-8 py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm rounded-xl shadow-md shadow-indigo-200 transition-all flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-paper-plane"></i>
+                    <span>送出評分</span>
+                </button>
+            </div>
+
+        </form>
+
+        <!-- 狀態 C：提交成功畫面 -->
+        <div id="resp-success-card" class="hidden bg-white rounded-2xl border border-emerald-200 p-8 sm:p-12 shadow-sm text-center space-y-6">
+            <div class="w-20 h-20 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center text-4xl mx-auto">
+                <i class="fa-solid fa-circle-check"></i>
+            </div>
+            <div class="space-y-2">
+                <h3 class="text-2xl sm:text-3xl font-bold text-slate-900">感謝您的填寫</h3>
+                <p class="text-base text-slate-600 font-medium">已寄送到您的 Mail</p>
+            </div>
+            <div class="pt-4">
+                <button type="button" id="btn-edit-submitted-form" onclick="editCurrentSubmittedForm()" class="px-8 py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl transition-all shadow-md shadow-indigo-200 inline-flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-pen-to-square"></i>
+                    <span>繼續編輯</span>
+                </button>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Firebase SDK 與應用程式核心邏輯 -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // =========================================================================
+        // 1. Firebase 初始化與環境變數設定 (遵循嚴格路徑與認證規範)
+        // =========================================================================
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'poster-oral-ranking-app';
+        let firebaseConfig = null;
+        try {
+            if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                firebaseConfig = JSON.parse(__firebase_config);
+            }
+        } catch (e) {
+            console.error("解析 Firebase 設定失敗:", e);
         }
 
-        function saveLocalDb(dbObj) {
-            try {
-                localStorage.setItem(LOCAL_DB_KEY, JSON.stringify(dbObj));
-            } catch (e) {}
-        }
+        let app = null;
+        let auth = null;
+        let db = null;
+        let currentUser = null;
+        let isCloudReady = false;
 
-        function isGasEnvironment() {
-            return (typeof google !== 'undefined' && google.script && google.script.run);
-        }
+        // 全域狀態管理
+        let state = {
+            mode: 'editor', // 'editor' | 'respond'
+            isStrictRespondentLink: false, // 是否透過作答者專用連結進入 (徹底隱藏編輯者後台按鈕)
+            hasLockedFormId: false,
+            editingSubmissionId: null, // 若不為 null，代表目前作答者正在修改特定一筆已提交的表單
+            lastSubmittedRecord: null, // 暫存剛剛送出的紀錄供即時修改
+            forms: [],      // 所有評分表單陣列
+            submissions: [],// 所有作答提交紀錄陣列
+            activeFormId: null,
+            editingStudents: [], // 當前編輯器正在修改的學生名單
+            posterSortable: null,
+            oralSortable: null,
+            adminPassword: '3153', // 編輯者後台安全密碼
+            isEditorUnlocked: false
+        };
 
-        function runGas(funcName, ...args) {
-            return new Promise((resolve, reject) => {
-                if (!isGasEnvironment()) {
-                    // Google 協作平台純 HTML 模式自動執行本機持久化處理
-                    const db = getLocalDb();
-                    if (funcName === 'getAllSystemData') {
-                        resolve(db);
-                    } else if (funcName === 'saveFormToSheet') {
-                        const f = args[0];
-                        const idx = db.forms.findIndex(item => item.id === f.id);
-                        if (idx !== -1) db.forms[idx] = f;
-                        else db.forms.push(f);
-                        saveLocalDb(db);
-                        resolve({ success: true });
-                    } else if (funcName === 'deleteFormFromSheet') {
-                        db.forms = db.forms.filter(item => item.id !== args[0]);
-                        saveLocalDb(db);
-                        resolve({ success: true });
-                    } else if (funcName === 'updateAdminPasswordInSheet') {
-                        db.adminPassword = args[0];
-                        saveLocalDb(db);
-                        resolve({ success: true });
-                    } else if (funcName === 'saveSubmissionAndSendEmail') {
-                        const sub = args[0];
-                        const idx = db.submissions.findIndex(item => item.formId === sub.formId && item.respondentEmail === sub.respondentEmail);
-                        if (idx !== -1) {
-                            sub.id = db.submissions[idx].id;
-                            db.submissions[idx] = sub;
-                        } else {
-                            db.submissions.unshift(sub);
-                        }
-                        saveLocalDb(db);
-                        resolve({ success: true, submissionId: sub.id });
-                    } else {
-                        resolve({ success: true });
-                    }
-                    return;
-                }
-                google.script.run
-                    .withSuccessHandler(resolve)
-                    .withFailureHandler(reject)[funcName](...args);
-            });
-        }
-
+        // 預設範例表單資料 (當雲端尚無資料時自動建立)
         function createDefaultFormObject(id = 'form_' + Date.now(), title = '115學年度地生系專題與實習評分表') {
+            // 預設截止時間為 7 天後
             const nextWeek = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
             const tzOffset = nextWeek.getTimezoneOffset() * 60000;
             const localISOTime = (new Date(nextWeek - tzOffset)).toISOString().slice(0, 16);
@@ -812,7 +863,7 @@
             return {
                 id: id,
                 title: title,
-                evalType: 'ranking',
+                evalType: 'ranking', // 'ranking' (滑動名次排序) | 'score' (直接 Key 分數)
                 weights: {
                     teacherTotal: 60,
                     teacherPoster: 40,
@@ -829,26 +880,15 @@
 
         // 啟動應用程式
         async function initApp() {
-            let params = {};
-            try {
-                if (typeof GAS_INITIAL_PARAMS !== 'undefined' && GAS_INITIAL_PARAMS && typeof GAS_INITIAL_PARAMS === 'object') {
-                    params = GAS_INITIAL_PARAMS;
-                }
-            } catch (e) {}
-
-            let urlParams = new URLSearchParams();
-            try {
-                urlParams = new URLSearchParams(window.location.search);
-            } catch (e) {}
-
-            // 同時支援 GAS 注入參數與網址列參數，確保任何分享連結都能精準鎖定模式與表單
-            const paramMode = params.mode || urlParams.get('mode');
-            const paramFormId = params.formId || urlParams.get('formId');
-            const paramEditSubId = params.editSubId || urlParams.get('editSubId');
+            // 解析網址參數 (?mode=respond&formId=xxx&editSubId=xxx)
+            const urlParams = new URLSearchParams(window.location.search);
+            const paramMode = urlParams.get('mode');
+            const paramFormId = urlParams.get('formId');
+            const paramEditSubId = urlParams.get('editSubId');
 
             if (paramMode === 'respond') {
                 state.mode = 'respond';
-                state.isStrictRespondentLink = true;
+                state.isStrictRespondentLink = true; // 鎖定為純作答者視角，徹底隱藏編輯者後台
             } else {
                 state.mode = 'editor';
                 state.isStrictRespondentLink = false;
@@ -861,52 +901,156 @@
                 state.editingSubmissionId = paramEditSubId;
             }
 
-            try {
-                if (sessionStorage.getItem('gis_eval_unlocked') === 'true') {
-                    state.isEditorUnlocked = true;
-                }
-            } catch (e) {}
+            // 檢查本機是否已通過當前工作階段密碼驗證
+            if (sessionStorage.getItem('gis_eval_unlocked') === 'true') {
+                state.isEditorUnlocked = true;
+            }
 
+            // 啟動作答者防複製與防檢視原始碼保護
             setupAntiTheftProtection();
-            await loadDataFromGoogleSheets(true);
-        }
 
-        async function loadDataFromGoogleSheets(isInitial = false) {
-            try {
-                const res = await runGas('getAllSystemData');
-                state.adminPassword = res.adminPassword || '3153';
-                state.submissions = res.submissions || [];
+            // 檢查是否有有效的 Firebase 設定
+            if (firebaseConfig && firebaseConfig.apiKey) {
+                try {
+                    app = initializeApp(firebaseConfig);
+                    auth = getAuth(app);
+                    db = getFirestore(app);
 
-                if (!res.forms || res.forms.length === 0) {
-                    const defaultForm = createDefaultFormObject('form_default_01');
-                    state.forms = [defaultForm];
-                    state.activeFormId = defaultForm.id;
-                    await runGas('saveFormToSheet', defaultForm);
-                } else {
-                    state.forms = res.forms;
-                    // 保底機制：若網址指定的 formId 找不到，自動對應到第一份有效表單，絕不讓作答者畫面空白
-                    if (!state.activeFormId || !state.forms.find(f => f.id === state.activeFormId)) {
-                        state.activeFormId = state.forms[0].id;
+                    // 規則 3：優先使用 Custom Token 登入，否則匿名登入
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
                     }
+
+                    currentUser = auth.currentUser;
+                    isCloudReady = true;
+                    setupFirestoreListeners();
+                } catch (err) {
+                    console.error("Firebase 認證或連線失敗，切換至本機記憶體展示模式:", err);
+                    fallbackToMemoryMode();
                 }
-            } catch (err) {
-                console.error("讀取試算表資料失敗:", err);
-                if (state.forms.length === 0) {
-                    const defaultForm = createDefaultFormObject('demo_form_1');
-                    state.forms = [defaultForm];
-                    state.activeFormId = defaultForm.id;
-                }
-            } finally {
-                hideLoading();
-                renderAll();
+            } else {
+                fallbackToMemoryMode();
             }
         }
 
-        window.refreshAllData = async function() {
-            showToast('正在從 Google 試算表同步最新資料...', 'info');
-            await loadDataFromGoogleSheets(false);
-            showToast('資料同步完成！', 'success');
-        };
+        // 若無雲端環境時的備援初始化
+        function fallbackToMemoryMode() {
+            isCloudReady = false;
+            const defaultForm = createDefaultFormObject('demo_form_1');
+            state.forms = [defaultForm];
+            if (!state.activeFormId) state.activeFormId = defaultForm.id;
+            hideLoading();
+            renderAll();
+        }
+
+        // 監聽 Firestore 公開資料集合 (支援編輯者與作答者跨裝置即時同步)
+        function setupFirestoreListeners() {
+            if (!currentUser || !db) return;
+
+            // 規則 1：使用 /artifacts/{appId}/public/data/{collectionName}
+            const formsCol = collection(db, 'artifacts', appId, 'public', 'data', 'evaluation_forms');
+            const subsCol = collection(db, 'artifacts', appId, 'public', 'data', 'evaluation_submissions');
+            const securityDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'system_settings', 'security');
+
+            let formsLoaded = false;
+            let subsLoaded = false;
+
+            // 監聽系統安全密碼設定
+            onSnapshot(securityDocRef, (docSnap) => {
+                if (docSnap.exists() && docSnap.data().adminPassword) {
+                    state.adminPassword = docSnap.data().adminPassword;
+                }
+            });
+
+            // 監聽表單列表
+            onSnapshot(formsCol, async (snapshot) => {
+                const list = [];
+                snapshot.forEach((docSnap) => {
+                    list.push({ id: docSnap.id, ...docSnap.data() });
+                });
+                // 依建立時間排序
+                list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+
+                if (list.length === 0 && !formsLoaded) {
+                    // 若資料庫完全沒有表單，自動建立一份預設表單
+                    const initialForm = createDefaultFormObject('form_default_01');
+                    await saveFormToCloud(initialForm);
+                    return; // 等待下一次 snapshot 觸發
+                }
+
+                state.forms = list;
+                if (!state.activeFormId || !state.forms.find(f => f.id === state.activeFormId)) {
+                    state.activeFormId = state.forms[0]?.id || null;
+                }
+
+                formsLoaded = true;
+                if (formsLoaded && subsLoaded) hideLoading();
+                renderAll();
+            }, (error) => {
+                console.error("讀取表單失敗:", error);
+                showToast("讀取表單資料時發生錯誤", "error");
+                hideLoading();
+            });
+
+            // 監聽作答提交紀錄
+            onSnapshot(subsCol, (snapshot) => {
+                const list = [];
+                snapshot.forEach((docSnap) => {
+                    list.push({ id: docSnap.id, ...docSnap.data() });
+                });
+                list.sort((a, b) => (b.submittedAt || 0) - (a.submittedAt || 0));
+                state.submissions = list;
+
+                subsLoaded = true;
+                if (formsLoaded && subsLoaded) {
+                    hideLoading();
+                    if (state.mode === 'respond' && state.editingSubmissionId) {
+                        renderRespondentView();
+                    }
+                }
+                renderResultsDashboard();
+            }, (error) => {
+                console.error("讀取作答紀錄失敗:", error);
+                hideLoading();
+            });
+        }
+
+        // 雲端資料儲存與刪除函式 (支援新建與覆蓋更新同一筆 ID)
+        async function saveFormToCloud(formObj) {
+            const idx = state.forms.findIndex(f => f.id === formObj.id);
+            if (idx !== -1) state.forms[idx] = formObj;
+            else state.forms.push(formObj);
+
+            if (isCloudReady && currentUser && db) {
+                const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'evaluation_forms', formObj.id);
+                await setDoc(docRef, formObj);
+            }
+        }
+
+        async function deleteFormFromCloud(formId) {
+            state.forms = state.forms.filter(f => f.id !== formId);
+            if (state.activeFormId === formId) {
+                state.activeFormId = state.forms[0]?.id || null;
+            }
+            if (isCloudReady && currentUser && db) {
+                const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'evaluation_forms', formId);
+                await deleteDoc(docRef);
+            }
+            renderAll();
+        }
+
+        async function saveSubmissionToCloud(subObj) {
+            const idx = state.submissions.findIndex(s => s.id === subObj.id);
+            if (idx !== -1) state.submissions[idx] = subObj;
+            else state.submissions.unshift(subObj);
+
+            if (isCloudReady && currentUser && db) {
+                const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'evaluation_submissions', subObj.id);
+                await setDoc(docRef, subObj);
+            }
+        }
 
         function hideLoading() {
             const overlay = document.getElementById('loading-overlay');
@@ -914,14 +1058,16 @@
         }
 
         // =========================================================================
-        // 2. 視角切換、後台密碼鎖與防盜保護機制
+        // 3. 視角切換、後台密碼鎖與防盜保護機制
         // =========================================================================
         function setupAntiTheftProtection() {
+            // 防止透過右鍵檢視原始碼或複製網頁結構
             document.addEventListener('contextmenu', (e) => {
                 if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
                     e.preventDefault();
                 }
             });
+            // 攔截常見檢視原始碼快捷鍵 (Ctrl+U, Ctrl+S, F12)
             document.addEventListener('keydown', (e) => {
                 if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'u' || e.key.toLowerCase() === 's')) {
                     e.preventDefault();
@@ -962,18 +1108,28 @@
                 return;
             }
             state.adminPassword = newPwd;
-            try {
-                await runGas('updateAdminPasswordInSheet', newPwd);
-                inputEl.value = '';
-                showToast('編輯者管理密碼已更新至試算表！', 'success');
-            } catch (e) {
-                showToast('更新密碼失敗', 'error');
+            if (isCloudReady && currentUser && db) {
+                const securityDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'system_settings', 'security');
+                await setDoc(securityDocRef, { adminPassword: newPwd, updatedAt: Date.now() });
             }
+            inputEl.value = '';
+            showToast('編輯者管理密碼已更新！下次登入需使用新密碼。', 'success');
         };
 
         window.switchMode = function(newMode) {
-            if (state.isStrictRespondentLink && newMode === 'editor') return;
+            // 若是透過作答者專用連結進入，禁止切換回編輯者模式
+            if (state.isStrictRespondentLink && newMode === 'editor') {
+                return;
+            }
             state.mode = newMode;
+            // 更新網址參數而不重新整理頁面
+            try {
+                const url = new URL(window.location.href);
+                url.searchParams.set('mode', newMode);
+                if (state.activeFormId) url.searchParams.set('formId', state.activeFormId);
+                window.history.replaceState({}, '', url.toString());
+            } catch (e) {}
+
             renderAll();
         };
 
@@ -986,6 +1142,7 @@
             const viewRespond = document.getElementById('view-respond');
             const authGate = document.getElementById('editor-auth-gate');
 
+            // 關鍵權限隔離：作答者專用連結進入時，徹底隱藏頂部切換按鈕列，讓作答者完全看不到編輯者系統
             if (state.isStrictRespondentLink) {
                 if (switcherContainer) switcherContainer.classList.add('hidden');
                 if (authGate) {
@@ -1001,6 +1158,7 @@
                 btnRespond.className = "px-3 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-1.5 text-slate-600 hover:text-slate-900";
                 viewRespond.classList.add('hidden');
 
+                // 檢查編輯者密碼是否已解鎖
                 if (!state.isEditorUnlocked) {
                     viewEditor.classList.add('hidden');
                     if (authGate) {
@@ -1039,16 +1197,9 @@
         }
 
         function generateShareLinks(formId) {
-            let currentCleanUrl = '';
-            try {
-                if (window.location.href && !window.location.href.startsWith('about:') && !window.location.href.startsWith('blob:')) {
-                    currentCleanUrl = window.location.href.split('?')[0];
-                }
-            } catch (e) {}
-
-            const baseUrl = (typeof GAS_WEB_APP_URL !== 'undefined' && GAS_WEB_APP_URL) ? GAS_WEB_APP_URL : currentCleanUrl;
-            const respondUrl = baseUrl ? `${baseUrl}?mode=respond&formId=${encodeURIComponent(formId)}` : '請先透過 Google Apps Script 部署取得網址，或直接點擊上方「預覽作答畫面」';
-            const editorUrl = baseUrl ? `${baseUrl}?mode=editor&formId=${encodeURIComponent(formId)}` : '目前處於 Google 協作平台內嵌框模式';
+            const baseUrl = window.location.href.split('?')[0];
+            const respondUrl = `${baseUrl}?mode=respond&formId=${encodeURIComponent(formId)}`;
+            const editorUrl = `${baseUrl}?mode=editor&formId=${encodeURIComponent(formId)}`;
             
             const respInput = document.getElementById('share-respondent-url');
             const editInput = document.getElementById('share-editor-url');
@@ -1070,7 +1221,7 @@
         };
 
         // =========================================================================
-        // 3. 編輯者後台邏輯
+        // 4. 編輯者後台邏輯 (多表單、6大佔比、學生名單、截止時間)
         // =========================================================================
         function renderAll() {
             updateModeUI();
@@ -1117,21 +1268,20 @@
 
         window.selectEditorForm = function(formId) {
             state.activeFormId = formId;
+            try {
+                const url = new URL(window.location.href);
+                url.searchParams.set('formId', formId);
+                window.history.replaceState({}, '', url.toString());
+            } catch (e) {}
             renderAll();
         };
 
         window.createNewForm = async function() {
             const count = state.forms.length + 1;
             const newForm = createDefaultFormObject('form_' + Date.now(), `評分表單 #${count}`);
-            state.forms.push(newForm);
             state.activeFormId = newForm.id;
-            renderAll();
-            try {
-                await runGas('saveFormToSheet', newForm);
-                showToast('已建立並儲存新評分表單！', 'success');
-            } catch (e) {
-                showToast('儲存新表單時發生錯誤', 'error');
-            }
+            await saveFormToCloud(newForm);
+            showToast('已建立新評分表單！', 'success');
         };
 
         window.confirmDeleteCurrentForm = function() {
@@ -1144,12 +1294,8 @@
                 '刪除評分表單',
                 `確定要刪除「${currentForm?.title || '此表單'}」嗎？刪除後將無法復原該表單設定。`,
                 async () => {
-                    const targetId = state.activeFormId;
-                    state.forms = state.forms.filter(f => f.id !== targetId);
-                    state.activeFormId = state.forms[0]?.id || null;
-                    renderAll();
-                    await runGas('deleteFormFromSheet', targetId);
-                    showToast('表單已從試算表刪除', 'success');
+                    await deleteFormFromCloud(state.activeFormId);
+                    showToast('表單已刪除', 'success');
                 }
             );
         };
@@ -1159,12 +1305,15 @@
             if (!form) return;
 
             generateShareLinks(form.id);
+
             document.getElementById('editor-form-title').value = form.title || '';
 
+            // 載入評分模式 ('ranking' 或 'score')
             const evalType = form.evalType || 'ranking';
             const evalRadio = document.querySelector(`input[name="editor-eval-type"][value="${evalType}"]`);
             if (evalRadio) evalRadio.checked = true;
             
+            // 載入 6 大佔比
             const w = form.weights || { teacherTotal: 60, teacherPoster: 40, teacherOral: 60, studentTotal: 40, studentPoster: 50, studentOral: 50 };
             document.getElementById('w-teacher-total').value = w.teacherTotal;
             document.getElementById('w-teacher-poster').value = w.teacherPoster;
@@ -1174,15 +1323,18 @@
             document.getElementById('w-student-oral').value = w.studentOral;
             recalculateWeights();
 
+            // 載入學生名單副本供編輯
             state.editingStudents = [...(form.students || [])];
             renderEditorStudentList();
 
+            // 載入截止時間
             const deadlineInput = document.getElementById('editor-deadline');
             deadlineInput.value = form.deadline || '';
             updateDeadlinePreview();
             deadlineInput.onchange = updateDeadlinePreview;
         }
 
+        // 即時計算 6 大佔比與四大項實際權重
         window.recalculateWeights = function() {
             const tTotal = parseFloat(document.getElementById('w-teacher-total').value) || 0;
             const tPoster = parseFloat(document.getElementById('w-teacher-poster').value) || 0;
@@ -1192,6 +1344,7 @@
             const sPoster = parseFloat(document.getElementById('w-student-poster').value) || 0;
             const sOral = parseFloat(document.getElementById('w-student-oral').value) || 0;
 
+            // 計算四大項實際佔總分比例
             const effTP = (tTotal * tPoster) / 100;
             const effTO = (tTotal * tOral) / 100;
             const effSP = (sTotal * sPoster) / 100;
@@ -1218,6 +1371,7 @@
             }
         };
 
+        // 學生名單增刪改 (自動將一整串名單拆分成多個獨立框框)
         function renderEditorStudentList() {
             const listEl = document.getElementById('editor-student-list');
             const pillEl = document.getElementById('student-count-pill');
@@ -1240,6 +1394,7 @@
             `).join('');
         }
 
+        // 智慧切分整串名單為多個獨立框框 (支援換行、空白、全/半形逗號、頓號、分號分隔)
         window.parseAndSplitStudents = function(replaceExisting = false) {
             const textarea = document.getElementById('batch-students-textarea');
             const rawText = textarea.value.trim();
@@ -1247,6 +1402,7 @@
                 showToast('請先在上方輸入框貼上學生名單！', 'warning');
                 return;
             }
+            // 使用正規表達式切分：換行、頓號、全形逗號、半形逗號、分號、連續空白或 Tab
             const parsedList = rawText
                 .split(/[\n\r、，,;；\t\s]+/)
                 .map(s => s.trim())
@@ -1260,6 +1416,7 @@
             if (replaceExisting) {
                 state.editingStudents = [...parsedList];
             } else {
+                // 過濾掉現有的空白框框後追加
                 state.editingStudents = state.editingStudents.filter(s => s.trim().length > 0);
                 state.editingStudents.push(...parsedList);
             }
@@ -1272,9 +1429,12 @@
         window.addEmptyStudentBox = function() {
             state.editingStudents.push('');
             renderEditorStudentList();
+            // 自動聚焦到最後一個新增的輸入框
             const listEl = document.getElementById('editor-student-list');
             const inputs = listEl.querySelectorAll('input');
-            if (inputs.length > 0) inputs[inputs.length - 1].focus();
+            if (inputs.length > 0) {
+                inputs[inputs.length - 1].focus();
+            }
         };
 
         window.clearAllStudents = function() {
@@ -1303,7 +1463,8 @@
                 return;
             }
             const d = new Date(val);
-            const isPast = d < new Date();
+            const now = new Date();
+            const isPast = d < now;
             preview.innerHTML = `
                 <div class="flex items-center justify-between">
                     <span class="font-bold ${isPast ? 'text-rose-600' : 'text-emerald-600'}">
@@ -1314,6 +1475,7 @@
             `;
         }
 
+        // 儲存編輯者表單設定
         window.saveCurrentForm = async function() {
             const form = state.forms.find(f => f.id === state.activeFormId);
             if (!form) return;
@@ -1327,6 +1489,7 @@
             const evalTypeEl = document.querySelector('input[name="editor-eval-type"]:checked');
             const evalType = evalTypeEl ? evalTypeEl.value : 'ranking';
 
+            // 自動過濾掉未填寫的空白框框
             const cleanedStudents = state.editingStudents.map(s => s.trim()).filter(s => s.length > 0);
             state.editingStudents = cleanedStudents;
             renderEditorStudentList();
@@ -1377,17 +1540,8 @@
                 updatedAt: Date.now()
             };
 
-            const idx = state.forms.findIndex(f => f.id === updatedForm.id);
-            if (idx !== -1) state.forms[idx] = updatedForm;
-            renderEditorSidebar();
-
-            showToast('正在儲存設定至 Google 試算表...', 'info');
-            try {
-                await runGas('saveFormToSheet', updatedForm);
-                showToast('表單設定已成功儲存並同步生效！', 'success');
-            } catch (e) {
-                showToast('儲存失敗，請檢查試算表權限', 'error');
-            }
+            await saveFormToCloud(updatedForm);
+            showToast('表單設定已成功儲存並同步至作答者連結！', 'success');
         };
 
         window.switchEditorTab = function(tabName) {
@@ -1411,13 +1565,14 @@
         };
 
         // =========================================================================
-        // 4. 即時成績計算引擎與排行榜渲染
+        // 5. 即時成績計算引擎與排行榜渲染 (支援排名換算與直接分數)
         // =========================================================================
         function calculateFormScores(form, formSubmissions) {
             const students = form.students || [];
             const N = students.length;
             const w = form.weights || { teacherTotal: 60, teacherPoster: 40, teacherOral: 60, studentTotal: 40, studentPoster: 50, studentOral: 50 };
 
+            // 實際權重比例 (0 ~ 1)
             const weightTP = (w.teacherTotal / 100) * (w.teacherPoster / 100);
             const weightTO = (w.teacherTotal / 100) * (w.teacherOral / 100);
             const weightSP = (w.studentTotal / 100) * (w.studentPoster / 100);
@@ -1426,12 +1581,14 @@
             const teacherSubs = formSubmissions.filter(s => s.role === 'teacher');
             const studentSubs = formSubmissions.filter(s => s.role === 'student');
 
+            // 計算單一類別平均百分制得分（同時相容「滑拉名次排序」與「直接 Key 分數」）
             function getCategoryAvgScore(subsList, rankKey, scoreKey, studentName) {
                 if (!subsList || subsList.length === 0 || N === 0) return 0;
                 let totalNormalized = 0;
                 let validVotes = 0;
 
                 subsList.forEach(sub => {
+                    // 若該筆提交是「直接 Key 分數」模式
                     if (sub.evalType === 'score' && sub[scoreKey] && sub[scoreKey][studentName] !== undefined) {
                         const rawScore = parseFloat(sub[scoreKey][studentName]);
                         if (!isNaN(rawScore)) {
@@ -1439,6 +1596,7 @@
                             validVotes++;
                         }
                     } else {
+                        // 預設「滑拉名次排序」模式：第1名 N 分 -> 換算為 100 分基準: (N - rankIndex) / N * 100
                         const rankingArr = sub[rankKey] || [];
                         const idx = rankingArr.indexOf(studentName);
                         if (idx !== -1) {
@@ -1459,6 +1617,7 @@
                 const avgSP = getCategoryAvgScore(studentSubs, 'posterRanking', 'posterScores', studentName);
                 const avgSO = getCategoryAvgScore(studentSubs, 'oralRanking', 'oralScores', studentName);
 
+                // 加權後各項貢獻分數
                 const weightedTP = avgTP * weightTP;
                 const weightedTO = avgTO * weightTO;
                 const weightedSP = avgSP * weightSP;
@@ -1474,6 +1633,7 @@
                 };
             });
 
+            // 依加權總分由高至低排序
             results.sort((a, b) => b.finalScore - a.finalScore);
             return {
                 results,
@@ -1490,6 +1650,7 @@
             const formSubs = state.submissions.filter(s => s.formId === form.id);
             document.getElementById('submission-count-badge').textContent = formSubs.length;
 
+            // 更新列印標頭資訊
             const printTitleEl = document.getElementById('print-form-title');
             const printTimeEl = document.getElementById('print-timestamp');
             if (printTitleEl) printTitleEl.textContent = `評分表單：${form.title}`;
@@ -1538,6 +1699,7 @@
                 }).join('');
             }
 
+            // 渲染個別作答者明細
             const detailList = document.getElementById('submissions-detail-list');
             if (formSubs.length === 0) {
                 detailList.innerHTML = `<div class="text-center py-6 text-xs text-slate-400 bg-slate-50 rounded-xl">目前尚未收到任何老師或學生的評分提交</div>`;
@@ -1585,6 +1747,7 @@
             }
         }
 
+        // 匯出列印成績報表功能
         window.printResultsReport = function() {
             const form = state.forms.find(f => f.id === state.activeFormId);
             if (!form) return;
@@ -1593,6 +1756,7 @@
             window.print();
         };
 
+        // 匯出 CSV 功能
         window.exportResultsCSV = function() {
             const form = state.forms.find(f => f.id === state.activeFormId);
             if (!form) return;
@@ -1614,6 +1778,7 @@
             showToast('已匯出 Excel (CSV) 成績檔案！', 'success');
         };
 
+        // 一鍵複製純文字最終成績單
         window.copyFinalScoresTable = function() {
             const form = state.forms.find(f => f.id === state.activeFormId);
             if (!form) return;
@@ -1641,20 +1806,11 @@
         };
 
         // =========================================================================
-        // 5. 作答者介面與雙模式支援
+        // 6. 作答者介面與雙模式支援 (拖曳滑動名次排序 vs 直接輸入分數)
         // =========================================================================
         function renderRespondentView() {
-            // 雙重保底：確保永遠有可填寫的表單物件，絕對不會讓作答者表單消失
-            let form = state.forms.find(f => f.id === state.activeFormId);
-            if (!form && state.forms.length > 0) {
-                form = state.forms[0];
-                state.activeFormId = form.id;
-            }
-            if (!form) {
-                form = createDefaultFormObject('form_fallback_01');
-                state.forms.push(form);
-                state.activeFormId = form.id;
-            }
+            const form = state.forms.find(f => f.id === state.activeFormId);
+            if (!form) return;
 
             const isScoreMode = form.evalType === 'score';
 
@@ -1703,6 +1859,7 @@
             const editBanner = document.getElementById('resp-edit-mode-banner');
             const submitBtn = document.getElementById('btn-submit-response');
 
+            // 檢查是否帶有 editSubId 進入修改模式
             let existingRecord = null;
             if (state.editingSubmissionId) {
                 existingRecord = state.submissions.find(s => s.id === state.editingSubmissionId && s.formId === form.id) || state.lastSubmittedRecord;
@@ -1712,6 +1869,7 @@
                 if (editBanner) editBanner.classList.remove('hidden');
                 if (submitBtn) submitBtn.innerHTML = `<i class="fa-solid fa-floppy-disk"></i> <span>儲存修改</span>`;
                 
+                // 自動帶入原本的基本資料並鎖定 Email 作為唯一識別憑證
                 const roleRadio = document.querySelector(`input[name="resp-role"][value="${existingRecord.role}"]`);
                 if (roleRadio) roleRadio.checked = true;
                 document.getElementById('resp-name').value = existingRecord.respondentName || '';
@@ -1727,6 +1885,7 @@
                 emailInput.classList.remove('bg-slate-200/70', 'text-slate-600', 'cursor-not-allowed');
             }
 
+            // 依據評分方式切換渲染「滑動名次排序」或「直接 Key 分數」
             const posterSortEl = document.getElementById('sortable-poster-list');
             const posterScoreEl = document.getElementById('score-input-poster-list');
             const oralSortEl = document.getElementById('sortable-oral-list');
@@ -1884,7 +2043,7 @@
         }
 
         // =========================================================================
-        // 6. 作答者表單送出與防重複提交機制
+        // 7. 作答者表單送出與防重複提交機制
         // =========================================================================
         window.handleRespondentSubmit = async function(e) {
             e.preventDefault();
@@ -1910,6 +2069,7 @@
                 return;
             }
 
+            // 檢查該 Email 是否已填寫過此表單（每人限填一次，若非處於明確修改模式則提示並自動引導載入修改）
             const duplicateSub = state.submissions.find(
                 s => s.formId === form.id && (s.respondentEmail || '').toLowerCase() === respondentEmail
             );
@@ -1977,20 +2137,14 @@
 
             const btn = document.getElementById('btn-submit-response');
             btn.disabled = true;
-            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>送出並寄信中...</span>`;
+            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>送出存檔中...</span>`;
 
             try {
-                const res = await runGas('saveSubmissionAndSendEmail', submissionObj);
-                if (res && res.submissionId) submissionObj.id = res.submissionId;
-
-                const idx = state.submissions.findIndex(s => s.id === submissionObj.id);
-                if (idx !== -1) state.submissions[idx] = submissionObj;
-                else state.submissions.unshift(submissionObj);
-
+                await saveSubmissionToCloud(submissionObj);
                 state.lastSubmittedRecord = submissionObj;
                 state.editingSubmissionId = submissionObj.id;
                 showSubmissionSuccessView();
-                showToast(duplicateSub ? '原評分紀錄已成功修改並寄出通知！' : '評分已成功送出並寄出通知！', 'success');
+                showToast(duplicateSub ? '原評分紀錄已成功修改並覆蓋更新！' : '評分已成功送出！', 'success');
             } catch (err) {
                 console.error("送出失敗:", err);
                 showToast('送出時發生錯誤，請稍後再試', 'error');
@@ -2004,9 +2158,12 @@
             document.getElementById('respondent-form').classList.add('hidden');
             const successCard = document.getElementById('resp-success-card');
             successCard.classList.remove('hidden');
+
+            // 捲動至頂部讓使用者清楚看到完成畫面
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
 
+        // 從完成畫面直接返回編輯原表單
         window.editCurrentSubmittedForm = function() {
             if (state.lastSubmittedRecord) {
                 state.editingSubmissionId = state.lastSubmittedRecord.id;
@@ -2016,7 +2173,7 @@
         };
 
         // =========================================================================
-        // 7. 通用工具函式
+        // 8. 通用工具函式 (Toast 提示、確認視窗、時間格式化、XSS防護)
         // =========================================================================
         function showToast(message, type = 'info') {
             const container = document.getElementById('toast-container');
@@ -2093,6 +2250,7 @@
                 .replace(/'/g, '&#39;');
         }
 
+        // 啟動應用程式
         initApp();
     </script>
 </body>
